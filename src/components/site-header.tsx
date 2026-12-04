@@ -35,50 +35,71 @@ function isActive(href: string, path: string): boolean {
 
 function HeaderFrame({ path: rawPath }: { path: string | null }) {
   const path = rawPath ?? "";
-  const now = useNow(60_000);
-  const date = now ? new Date(now * 1000).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }) : "";
-  const isHome = path === "/";
 
   return (
-    <header className="relative z-40">
-      <div className="mx-auto max-w-[1240px] px-4 sm:px-6">
-        <div className="flex h-9 items-center justify-between text-[11px] uppercase tracking-[0.14em] text-ink-3">
-          <span className="num hidden sm:inline">{date || " "}</span>
-          <span className="sm:hidden">Devnet edition</span>
-          <span className="hidden sm:inline">Devnet edition · Powered by the pm-AMM</span>
-        </div>
-        <div className="rule-double" />
-        {/* Phones: logo left, controls right. md+: nav · centered masthead · controls. */}
-        <div className={cx("grid grid-cols-[auto_1fr] items-center gap-3 md:grid-cols-[1fr_auto_1fr]", isHome ? "py-4 sm:py-6" : "py-3")}>
-          <nav className="hidden items-center gap-4 text-[13px] font-medium md:flex lg:gap-5" aria-label="Main">
-            {NAV.map((n) => (
-              <Link key={n.href} href={n.href} aria-current={isActive(n.href, path) ? "page" : undefined} className={cx("link-underline whitespace-nowrap", isActive(n.href, path) ? "text-ink" : "text-ink-2 hover:text-ink")}>
-                {n.label}
-              </Link>
-            ))}
-          </nav>
-          <Link href="/" className="group text-left md:text-center" aria-label="Hunch: front page">
-            <span className={cx("block font-serif leading-[0.85] tracking-[-0.02em] transition-[font-size] duration-300", isHome ? "text-[56px] sm:text-[84px]" : "text-[40px] sm:text-[48px]")}>
-              Hunch
-            </span>
-            {isHome ? <span className="mt-1 block font-serif text-[15px] italic text-ink-2 sm:text-[17px]">Every take is a market.</span> : null}
+    <>
+      <header className="sticky top-0 z-40 border-b border-rule bg-paper/80 backdrop-blur-xl backdrop-saturate-150">
+        <div className="mx-auto flex h-16 max-w-[1240px] items-center gap-4 px-4 sm:px-6">
+          <Link href="/" className="group flex shrink-0 items-center gap-2.5" aria-label="Hunch: home">
+            <LogoMark />
+            <span className="text-[22px] font-bold leading-none tracking-[-0.04em] text-ink">Hunch</span>
+            <span className="hidden rounded-full border border-rule px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-3 sm:inline">Devnet</span>
           </Link>
-          <div className="flex items-center justify-end gap-2">
+
+          <nav className="mx-auto hidden items-center gap-0.5 rounded-full border border-rule bg-card p-1 lg:flex" aria-label="Main">
+            {NAV.map((n) => {
+              const on = isActive(n.href, path);
+              return (
+                <Link
+                  key={n.href}
+                  href={n.href}
+                  aria-current={on ? "page" : undefined}
+                  className={cx(
+                    "whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13.5px] font-semibold transition-colors",
+                    on ? "bg-ink text-paper shadow-sm" : "text-ink-2 hover:bg-ink/[0.06] hover:text-ink",
+                  )}
+                >
+                  {n.label}
+                </Link>
+              );
+            })}
+          </nav>
+
+          <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
             <ThemeToggle />
             <WalletButton />
           </div>
         </div>
-        <nav className="-mx-1 flex gap-1 overflow-x-auto pb-2 text-[13px] font-medium md:hidden" aria-label="Main mobile">
-          {NAV.map((n) => (
-            <Link key={n.href} href={n.href} aria-current={isActive(n.href, path) ? "page" : undefined} className={cx("whitespace-nowrap rounded-full px-3 py-1", isActive(n.href, path) ? "bg-ink text-paper" : "text-ink-2")}>
-              {n.label}
-            </Link>
-          ))}
+
+        <nav className="mx-auto flex max-w-[1240px] gap-1 overflow-x-auto px-4 pb-2.5 text-[13px] font-semibold [scrollbar-width:none] lg:hidden" aria-label="Main mobile">
+          {NAV.map((n) => {
+            const on = isActive(n.href, path);
+            return (
+              <Link
+                key={n.href}
+                href={n.href}
+                aria-current={on ? "page" : undefined}
+                className={cx("whitespace-nowrap rounded-full px-3.5 py-1.5 transition-colors", on ? "bg-ink text-paper" : "text-ink-2 hover:text-ink")}
+              >
+                {n.label}
+              </Link>
+            );
+          })}
         </nav>
-        <div className="border-t border-ink" />
-      </div>
+      </header>
       <Ticker />
-    </header>
+    </>
+  );
+}
+
+/** The pm-AMM's Φ curve with the market price as a dot; flips with the theme. */
+function LogoMark() {
+  return (
+    <svg viewBox="0 0 32 32" className="size-8 shrink-0 transition-transform duration-300 group-hover:-rotate-6" aria-hidden>
+      <rect width="32" height="32" rx="8" className="fill-ink" />
+      <path d="M5 24.5C11 24.5 12.5 23.5 14.5 19.5S18 9 27 8.5" fill="none" strokeWidth="2.6" strokeLinecap="round" className="stroke-paper" />
+      <circle cx="17.6" cy="13.2" r="3.4" fill="#F2DC6B" strokeWidth="1.4" className="stroke-ink" />
+    </svg>
   );
 }
 
