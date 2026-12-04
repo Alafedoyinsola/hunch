@@ -12,7 +12,9 @@ import { Button, Countdown, StatusPill, Tween, cx } from "./ui";
 
 export function PortfolioScreen() {
   const wallet = useHunchWallet();
-  const { data, isLoading } = usePortfolio(wallet.publicKey);
+  const { data, isLoading: loadingPortfolio } = usePortfolio(wallet.publicKey);
+  // A new instant wallet shows loading until its faucet transfer confirms, never a false $0.
+  const isLoading = loadingPortfolio || wallet.funding;
   const { fund, funding } = useFaucet();
 
   if (!wallet.publicKey) return <SignedOut onConnect={() => wallet.setModalOpen(true)} />;

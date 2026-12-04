@@ -9,7 +9,7 @@ import { useMarket, usePortfolio } from "@/lib/client/api";
 import { useHunchWallet } from "@/lib/client/wallet";
 import { useNow } from "@/lib/client/use-now";
 import { useToast } from "@/lib/client/toast";
-import { CLUSTER, explorerAccount, explorerTx, siteUrl } from "@/lib/config";
+import { explorerAccount, explorerTx, siteUrl } from "@/lib/config";
 import { ago, cents, curveOf, questionOf, shares, shortAddr, usd } from "@/lib/market";
 import { accrue, costToMove, lEffective, poolValue, reservesFromPrice, type CurveState, type Side } from "@/lib/pm-math";
 import type { MarketDetail } from "@/lib/server/chain";
@@ -272,7 +272,6 @@ function Share({ m }: { m: MarketDetail }) {
   const toast = useToast();
   const link = `${siteUrl()}/m/${m.id}`;
   const actionUrl = `${siteUrl()}/api/actions/m/${m.id}`;
-  const dial = `https://dial.to/?action=${encodeURIComponent(`solana-action:${actionUrl}`)}${CLUSTER === "devnet" ? "&cluster=devnet" : ""}`;
   const tweet = `https://x.com/intent/post?text=${encodeURIComponent(`${questionOf(m)}\n\nI'm calling it. Trade it right here 👇`)}&url=${encodeURIComponent(link)}`;
   return (
     <div className="rounded-2xl border border-ink/15 bg-card p-5">
@@ -301,11 +300,11 @@ function Share({ m }: { m: MarketDetail }) {
         </a>
       </div>
       <div className="mt-3 flex justify-between text-[12px] text-ink-3">
-        <a href={dial} target="_blank" rel="noreferrer" className="hover:text-ink">
-          Open on dial.to ↗
+        <a href="/actions.json" target="_blank" rel="noreferrer" className="hover:text-ink">
+          actions.json ↗
         </a>
-        <a href={`/api/actions/m/${m.id}`} target="_blank" rel="noreferrer" className="hover:text-ink">
-          Action JSON ↗
+        <a href={actionUrl} target="_blank" rel="noreferrer" className="hover:text-ink">
+          This market&apos;s Action ↗
         </a>
       </div>
     </div>

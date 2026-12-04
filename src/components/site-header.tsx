@@ -40,7 +40,8 @@ function HeaderFrame({ path: rawPath }: { path: string | null }) {
           <span className="hidden sm:inline">Devnet edition · Powered by the pm-AMM</span>
         </div>
         <div className="rule-double" />
-        <div className={cx("grid grid-cols-[1fr_auto_1fr] items-center", isHome ? "py-4 sm:py-6" : "py-3")}>
+        {/* Phones: logo left, controls right. md+: nav · centered masthead · controls. */}
+        <div className={cx("grid grid-cols-[auto_1fr] items-center gap-3 md:grid-cols-[1fr_auto_1fr]", isHome ? "py-4 sm:py-6" : "py-3")}>
           <nav className="hidden items-center gap-5 text-[13px] font-medium md:flex" aria-label="Main">
             {NAV.slice(1).map((n) => (
               <Link key={n.href} href={n.href} className={cx("link-underline", path.startsWith(n.href) ? "text-ink" : "text-ink-2 hover:text-ink")}>
@@ -48,8 +49,7 @@ function HeaderFrame({ path: rawPath }: { path: string | null }) {
               </Link>
             ))}
           </nav>
-          <span className="md:hidden" />
-          <Link href="/" className="group text-center" aria-label="Hunch: front page">
+          <Link href="/" className="group text-left md:text-center" aria-label="Hunch: front page">
             <span className={cx("block font-serif leading-[0.85] tracking-[-0.02em] transition-[font-size] duration-300", isHome ? "text-[56px] sm:text-[84px]" : "text-[40px] sm:text-[48px]")}>
               Hunch
             </span>

@@ -9,14 +9,16 @@ Links to fill in before submitting:
 - Demo video: https://youtu.be/ATv2LSQK5Zo
 - Repo: https://github.com/Alafedoyinsola/hunch
 - Example market: https://hunch-olive.vercel.app/m/228297356924744
-- Same market as a Blink on dial.to: https://dial.to/?action=solana-action:https://hunch-olive.vercel.app/api/actions/m/228297356924744&cluster=devnet
+- Same market as a Solana Action (the JSON every Blink client renders): https://hunch-olive.vercel.app/api/actions/m/228297356924744
+- Blink URL mapping: https://hunch-olive.vercel.app/actions.json
+- The Blink, rendered: open any market page and scroll to *Share as a Blink*. Its buttons run the real Action. (dial.to, the usual public Blink viewer, is currently offline: its deployment is paused by its owner.)
 
 ## Two-minute demo script
 
 1. **(0:00) The hook.** On the front page: "Everyone on X has a take. Hunch makes each one a market you can trade from the post."
 2. **(0:15) Create.** `/create` → tap an example question. Point out the live Blink preview updating with the real odds image, the opening-odds slider, and the curve: "this is the exact pool my $25 seeds on the pm-AMM." Publish with the instant wallet: no extension, one tap.
-3. **(0:45) Share.** "Hot off the press" banner → *Post on X*, then open the same link on dial.to: the market is a Blink with `YES · $5`, `NO · $25`, and a custom amount.
-4. **(1:05) Trade from the Blink.** Buy YES on dial.to. Back on Hunch the trade appears in the live tape and on the chart within seconds, with no backend database.
+3. **(0:45) Share.** "Hot off the press" banner → *Post on X*, then scroll to *Share as a Blink*: the market is a Blink with `YES · $5`, `NO · $25`, and a custom amount.
+4. **(1:05) Trade from the Blink.** Tap a button on the Blink card. Back on Hunch the trade appears in the live tape and on the chart within seconds, with no backend database.
 5. **(1:25) Why pm-AMM.** `/how`: drag the clock from 1 week to 5 minutes and watch the same $100 move the odds further. "Liquidity tightens as the deadline nears, so prices converge on the answer and LPs face a constant loss rate."
 6. **(1:45) Settle.** On a closed market the creator resolves it, and the Blink turns into a *Claim winnings* button.
 

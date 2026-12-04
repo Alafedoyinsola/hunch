@@ -373,7 +373,7 @@ export function CreateForm() {
           </AnimatePresence>
           <p className="mt-3 text-[12px] leading-relaxed text-ink-3">
             {tab === "blink"
-              ? "This is the Action your link serves. Paste the market URL on X (or open it on dial.to) and these buttons trade straight from the feed."
+              ? "This is the Action your link serves. Paste the market URL on X (or in any Blink client) and these buttons trade straight from the feed."
               : "How your market will look on the Hunch front page."}
           </p>
         </aside>

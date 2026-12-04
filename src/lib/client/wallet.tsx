@@ -10,6 +10,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Keypair, VersionedTransaction, type PublicKey } from "@solana/web3.js";
+import { useQueryClient } from "@tanstack/react-query";
 import { ConnectionProvider, WalletProvider, useConnection, useWallet } from "@solana/wallet-adapter-react";
 import type { WalletName } from "@solana/wallet-adapter-base";
 import bs58 from "bs58";
@@ -39,6 +40,8 @@ interface HunchWallet {
   exportBurner: () => string | null;
   modalOpen: boolean;
   setModalOpen: (open: boolean) => void;
+  /** A brand-new instant wallet is waiting for its faucet transfer to confirm. */
+  funding: boolean;
 }
 
 const Ctx = createContext<HunchWallet | null>(null);
@@ -84,6 +87,8 @@ function Inner({ children }: { children: ReactNode }) {
   const [kind, setKind] = useState<WalletKind | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [funding, setFunding] = useState(false);
+  const qc = useQueryClient();
 
   // Restore the previous session. localStorage only exists after hydration,
   // so this one-time sync from storage is exactly what an effect is for.
@@ -116,14 +121,30 @@ function Inner({ children }: { children: ReactNode }) {
       setKind("burner");
       localStorage.setItem(KIND_KEY, "burner");
       if (fresh) {
-        // Fund it right away; failures are surfaced in the wallet menu.
-        void fetch("/api/faucet", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet: b.publicKey.toBase58() }) });
+        // Fund it right away, and only show a balance once the transfer has confirmed,
+        // so a first-time visitor never sees a misleading $0.00. Failures are surfaced
+        // in the wallet menu, which offers the faucet again.
+        const owner = b.publicKey;
+        setFunding(true);
+        void (async () => {
+          try {
+            const r = await fetch("/api/faucet", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet: owner.toBase58() }) });
+            const body = (await r.json().catch(() => ({}))) as { signature?: string };
+            if (r.ok && body.signature) {
+              const latest = await connection.getLatestBlockhash("confirmed");
+              await connection.confirmTransaction({ signature: body.signature, ...latest }, "confirmed").catch(() => {});
+            }
+          } finally {
+            await qc.invalidateQueries({ queryKey: ["portfolio", owner.toBase58()] });
+            setFunding(false);
+          }
+        })();
       }
       return b.publicKey;
     } finally {
       setConnecting(false);
     }
-  }, [adapter]);
+  }, [adapter, connection, qc]);
 
   const connectAdapter = useCallback(
     async (name: string) => {
@@ -200,6 +221,7 @@ function Inner({ children }: { children: ReactNode }) {
     exportBurner,
     modalOpen,
     setModalOpen,
+    funding,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

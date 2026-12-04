@@ -129,12 +129,12 @@ provision.
 
 ### Try the Blinks
 
-- **dial.to:** every market page has an *Open on dial.to* link
-  (`https://dial.to/?action=solana-action:<site>/api/actions/m/<id>&cluster=devnet`).
-  The create Blink is at `/api/actions/create`.
+- **dial.to:** open `https://dial.to/?action=solana-action:<site>/api/actions/m/<id>&cluster=devnet`
+  (the create Blink is at `/api/actions/create`). At the time of writing dial.to's
+  deployment is paused by its owner, so the in-app preview below is the reliable way to see it.
 - **On X:** unfurling on X requires the domain to be registered in the
   [Dialect Actions registry](https://dial.to/register). Until then, X shows a
-  normal link card (with the generated odds image) and dial.to renders the Blink.
+  normal link card (with the generated odds image) and the market page renders the Blink.
 - **In the app:** the market page's *Share as a Blink* panel renders the real
   Action JSON, and its buttons run the real Action.
 

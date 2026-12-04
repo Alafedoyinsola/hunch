@@ -44,7 +44,7 @@ export function WalletButton() {
         aria-expanded={open}
       >
         <Avatar seed={w.publicKey.toBase58()} />
-        <span className="num">{data ? usd(data.usdc, { decimals: 2 }) : "…"}</span>
+        <span className="num">{w.funding ? "Funding…" : data ? usd(data.usdc, { decimals: 2 }) : "…"}</span>
         <span className="hidden text-ink-3 sm:inline">{shortAddr(w.publicKey.toBase58())}</span>
       </button>
       <AnimatePresence>{open ? <AccountMenu onClose={() => setOpen(false)} /> : null}</AnimatePresence>

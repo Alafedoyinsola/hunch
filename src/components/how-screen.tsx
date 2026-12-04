@@ -180,7 +180,7 @@ export function HowScreen() {
             packet, which is why the create form counts bytes.
           </Spec>
           <Spec title="Same path for app and Blink">
-            The trade panel on this site calls the very Action endpoints the Blinks use, then signs and confirms. One code path, tested once, whether you trade here, on X, or on dial.to. Market program:{" "}
+            The trade panel on this site calls the very Action endpoints the Blinks use, then signs and confirms. One code path, tested once, whether you trade here, on X, or in any Blink client. Market program:{" "}
             <Addr a={PROGRAM_ID.toBase58()} />.
           </Spec>
         </div>
