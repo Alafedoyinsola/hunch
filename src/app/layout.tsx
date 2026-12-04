@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
   title: { default: "Hunch: every take is a market", template: "%s · Hunch" },
   description: "Turn any take into a prediction market you can trade from a post. Blinks + the pm-AMM on Solana.",
-  openGraph: { siteName: "Hunch", type: "website", images: ["/api/img/create"] },
+  openGraph: { siteName: "Hunch", type: "website" },
   twitter: { card: "summary_large_image" },
 };
 
