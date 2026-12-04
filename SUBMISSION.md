@@ -6,7 +6,7 @@
 Links to fill in before submitting:
 
 - Live app: https://hunch-olive.vercel.app
-- Demo video: `https://…`
+- Demo video: https://youtu.be/ATv2LSQK5Zo
 - Repo: https://github.com/Alafedoyinsola/hunch
 - Example market: https://hunch-olive.vercel.app/m/228297356924744
 - Same market as a Blink on dial.to: https://dial.to/?action=solana-action:https://hunch-olive.vercel.app/api/actions/m/228297356924744&cluster=devnet
