@@ -1,0 +1,63 @@
+[
+  {
+    "question": "Will SOL close Dec 31 above its Dec 4 close?",
+    "rules": "YES if CoinGecko's SOL/USD daily close for Dec 31, 2026 (UTC) is higher than its daily close for Dec 4, 2026.",
+    "source": "https://www.coingecko.com/en/coins/solana",
+    "category": "Crypto",
+    "duration": "1m",
+    "odds": 52,
+    "liquidity": 80
+  },
+  {
+    "question": "Will Bitcoin set a new all-time high before 2027?",
+    "rules": "YES if CoinGecko records a new BTC/USD all-time high at any point before Jan 1, 2027 00:00 UTC.",
+    "source": "https://www.coingecko.com/en/coins/bitcoin",
+    "category": "Crypto",
+    "duration": "1m",
+    "odds": 30,
+    "liquidity": 60
+  },
+  {
+    "question": "Will Hunch markets trade $1,000 in volume before Dec 15?",
+    "rules": "YES if the combined on-chain volume of all Hunch markets, as shown on the Hunch front page, reaches $1,000 before Dec 15, 2026 00:00 UTC.",
+    "category": "Internet",
+    "duration": "1w",
+    "odds": 40,
+    "liquidity": 50
+  },
+  {
+    "question": "Will Central Park record measurable snow before Dec 31?",
+    "rules": "YES if the National Weather Service reports at least 0.1 inch of snowfall at Central Park, NYC, on any day before Dec 31, 2026.",
+    "source": "https://www.weather.gov/okx/",
+    "category": "Science",
+    "duration": "1m",
+    "odds": 45,
+    "liquidity": 50
+  },
+  {
+    "question": "Will a Christmas song top the Billboard Hot 100 dated Dec 26?",
+    "rules": "YES if the No. 1 song on the Billboard Hot 100 chart dated Dec 26, 2026 is a Christmas or holiday song.",
+    "source": "https://www.billboard.com/charts/hot-100/",
+    "category": "Culture",
+    "duration": "1m",
+    "odds": 70,
+    "liquidity": 50
+  },
+  {
+    "question": "Will any NBA player score 60+ points in a game before Jan 1?",
+    "rules": "YES if any player scores 60 or more points in an official NBA regular-season game played before Jan 1, 2027 (ET).",
+    "source": "https://www.nba.com/stats",
+    "category": "Sports",
+    "duration": "1m",
+    "odds": 25,
+    "liquidity": 50
+  },
+  {
+    "question": "Will this market reach 70% YES before it closes?",
+    "rules": "YES if the market's YES price is at or above 70% at the moment trading closes. A one-day demo of the pm-AMM's tightening liquidity.",
+    "category": "Internet",
+    "duration": "1d",
+    "odds": 50,
+    "liquidity": 25
+  }
+]

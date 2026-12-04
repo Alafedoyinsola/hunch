@@ -1,0 +1,461 @@
+/**
+ * Server-side reads. No database, no indexer: everything comes from the chain.
+ *
+ *   discovery ← getSignaturesForAddress(REGISTRY): every Hunch creation tx
+ *   metadata  ← the Memo inside each creation tx
+ *   state     ← Market accounts, fetched in one batched call
+ *   trades    ← token-balance deltas of each market's transactions
+ *   history   ← trades replayed through the pm-AMM curve (lib/history)
+ *   live tape ← getSignaturesForAddress(TAPE): trades placed via Hunch / Blinks
+ */
+import {
+  Connection,
+  PublicKey,
+  type ConfirmedSignatureInfo,
+  type ParsedTransactionWithMeta,
+  type PartiallyDecodedInstruction,
+  type TokenBalance,
+} from "@solana/web3.js";
+import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
+import { deriveMarketPda, decodeName, type MarketAccount } from "@pm-amm/sdk";
+import { i80f48ToNumber } from "@pm-amm/sdk/math";
+import { MEMO_PREFIX, PROGRAM_ID, REGISTRY, TAPE, USDC_MINT, serverRpcUrl } from "../config";
+import { decodeMeta, type HunchMeta } from "../meta";
+import { priceOf, statusOf, type MarketSummary, type MarketView } from "../market";
+import { priceAt, replayPrices, resample, type PricePoint, type Trade, type TradeKind } from "../history";
+import { readClient } from "../tx";
+import { cached, invalidate, mapLimit } from "./cache";
+
+const g = globalThis as unknown as {
+  __hunchConn?: Connection;
+  __hunchTx?: Map<string, ParsedTransactionWithMeta>;
+};
+
+export function connection(): Connection {
+  // Fail fast on 429 instead of web3.js's exponential backoff: callers degrade
+  // gracefully (time budgets + stale cache) rather than hang a page.
+  return (g.__hunchConn ??= new Connection(serverRpcUrl(), { commitment: "confirmed", disableRetryOnRateLimit: true }));
+}
+
+// ---------------------------------------------------------------------------
+// Decoding
+// ---------------------------------------------------------------------------
+
+function num(v: unknown): number {
+  if (v == null) return 0;
+  if (typeof v === "number") return v;
+  return Number(String(v));
+}
+
+function fixed(v: unknown): number {
+  return v == null ? 0 : i80f48ToNumber(v as bigint);
+}
+
+function toView(pda: PublicKey, a: MarketAccount, meta: HunchMeta | null, vaultBalance = 0): MarketView {
+  const base = {
+    reserveYes: fixed(a.reserveYes),
+    reserveNo: fixed(a.reserveNo),
+    lZero: fixed(a.lZero),
+    endTs: num(a.endTs),
+    lastAccrualTs: num(a.lastAccrualTs),
+    totalLpShares: fixed(a.totalLpShares),
+    resolved: Boolean(a.resolved),
+    winningSide: num(a.winningSide) as 0 | 1 | 2,
+  };
+  return {
+    id: String(num(a.marketId)),
+    pda: pda.toBase58(),
+    authority: (a.authority as PublicKey).toBase58(),
+    yesMint: (a.yesMint as PublicKey).toBase58(),
+    noMint: (a.noMint as PublicKey).toBase58(),
+    name: decodeName(a.name as number[]),
+    meta,
+    startTs: num(a.startTs),
+    initialPriceBps: num(a.initialPriceBps),
+    vaultBalance,
+    ...base,
+    price: priceOf(base),
+    status: statusOf(base),
+  };
+}
+
+export function marketPdaFromId(id: string): PublicKey | null {
+  if (!/^\d{1,16}$/.test(id)) return null;
+  return deriveMarketPda(PROGRAM_ID, BigInt(id));
+}
+
+// ---------------------------------------------------------------------------
+// Parsed transactions (immutable once confirmed ⇒ cached forever)
+// ---------------------------------------------------------------------------
+
+const txCache: Map<string, ParsedTransactionWithMeta> = (g.__hunchTx ??= new Map());
+
+function debug(...args: unknown[]): void {
+  if (process.env.HUNCH_DEBUG) console.warn("[hunch]", ...args);
+}
+
+/** Whether a private RPC is configured (no batch limits, generous rates). */
+const PRIVATE_RPC = Boolean(process.env.SOLANA_RPC_URL);
+
+/**
+ * Fetch parsed transactions with a time budget. Confirmed transactions never
+ * change, so whatever we fetch is cached forever; whatever didn't fit in the
+ * budget is fetched on a later read. Pages never hang on a slow public RPC.
+ */
+async function parsedTxs(sigs: string[], budgetMs = 6_000): Promise<(ParsedTransactionWithMeta | null)[]> {
+  const deadline = Date.now() + budgetMs;
+  const missing = sigs.filter((s) => !txCache.has(s));
+  const opts = { maxSupportedTransactionVersion: 0, commitment: "confirmed" } as const;
+  const chunkSize = PRIVATE_RPC ? 50 : 10;
+  for (let i = 0; i < missing.length && Date.now() < deadline; i += chunkSize) {
+    const chunk = missing.slice(i, i + chunkSize);
+    try {
+      const res = await connection().getParsedTransactions(chunk, opts);
+      chunk.forEach((s, j) => {
+        const tx = res[j];
+        if (tx) txCache.set(s, tx);
+      });
+    } catch (err) {
+      debug("batch getParsedTransactions failed:", (err as Error).message);
+      // Public RPCs often refuse JSON-RPC batches (429): fall back to single
+      // requests, gently.
+      await mapLimit(chunk, 2, async (s) => {
+        if (Date.now() >= deadline) return;
+        try {
+          const tx = await connection().getParsedTransaction(s, opts);
+          if (tx) txCache.set(s, tx);
+        } catch (err) {
+          debug("getParsedTransaction failed:", (err as Error).message);
+        }
+      });
+    }
+  }
+  if (txCache.size > 60_000) txCache.clear();
+  return sigs.map((s) => txCache.get(s) ?? null);
+}
+
+async function signatures(address: PublicKey, limit: number): Promise<ConfirmedSignatureInfo[]> {
+  const sigs = await connection().getSignaturesForAddress(address, { limit }, "confirmed");
+  return sigs.filter((s) => !s.err);
+}
+
+function instructionNames(tx: ParsedTransactionWithMeta): Set<string> {
+  const names = new Set<string>();
+  for (const l of tx.meta?.logMessages ?? []) {
+    const m = /^Program log: Instruction: (\w+)/.exec(l);
+    if (m) names.add(m[1]);
+  }
+  return names;
+}
+
+/** First pm-AMM instruction's account at `index` (market is #1 for init & swap). */
+function pmAccount(tx: ParsedTransactionWithMeta, index: number): string | null {
+  for (const ix of tx.transaction.message.instructions) {
+    if (ix.programId.equals(PROGRAM_ID) && "accounts" in ix) {
+      return (ix as PartiallyDecodedInstruction).accounts[index]?.toBase58() ?? null;
+    }
+  }
+  return null;
+}
+
+function memoTexts(tx: ParsedTransactionWithMeta): string[] {
+  const out: string[] = [];
+  for (const ix of tx.transaction.message.instructions) {
+    if ("parsed" in ix && ix.program === "spl-memo" && typeof ix.parsed === "string") out.push(ix.parsed);
+  }
+  return out;
+}
+
+function signerOf(tx: ParsedTransactionWithMeta): string {
+  return tx.transaction.message.accountKeys.find((k) => k.signer)?.pubkey.toBase58() ?? "";
+}
+
+// ---------------------------------------------------------------------------
+// Discovery
+// ---------------------------------------------------------------------------
+
+interface RegistryEntry {
+  pda: string;
+  createdSig: string;
+  createdTs: number;
+  /** Memo JSON (decoded against the on-chain name later). */
+  memo: string;
+}
+
+async function registry(): Promise<Map<string, RegistryEntry>> {
+  return cached("registry", 15_000, async () => {
+    const sigs = await signatures(REGISTRY, 1000);
+    const txs = await parsedTxs(sigs.map((s) => s.signature));
+    const out = new Map<string, RegistryEntry>();
+    txs.forEach((tx, i) => {
+      if (!tx || tx.meta?.err || !instructionNames(tx).has("InitializeMarket")) return;
+      const pda = pmAccount(tx, 1);
+      const memo = memoTexts(tx).find((t) => t.includes(MEMO_PREFIX));
+      if (pda && memo) out.set(pda, { pda, createdSig: sigs[i].signature, createdTs: tx.blockTime ?? 0, memo });
+    });
+    return out;
+  });
+}
+
+async function hunchAccounts(): Promise<{ pda: PublicKey; account: MarketAccount; entry: RegistryEntry }[]> {
+  return cached("hunch:accounts", 6_000, async () => {
+    const reg = [...(await registry()).values()];
+    const pdas = reg.map((r) => new PublicKey(r.pda));
+    const client = readClient(connection());
+    const accounts = pdas.length ? ((await client.program.account.market.fetchMultiple(pdas)) as (MarketAccount | null)[]) : [];
+    return reg
+      .map((entry, i) => ({ pda: pdas[i], account: accounts[i], entry }))
+      .filter((x): x is { pda: PublicKey; account: MarketAccount; entry: RegistryEntry } => x.account != null);
+  });
+}
+
+async function metaFor(pda: string, name: string): Promise<HunchMeta | null> {
+  const entry = (await registry()).get(pda);
+  return entry ? decodeMeta(entry.memo, name) : null;
+}
+
+// ---------------------------------------------------------------------------
+// Activity
+// ---------------------------------------------------------------------------
+
+function tradeOf(tx: ParsedTransactionWithMeta, sig: string, view: Pick<MarketView, "yesMint" | "noMint" | "winningSide">): Trade | null {
+  if (tx.meta?.err) return null;
+  const names = instructionNames(tx);
+  const signer = signerOf(tx);
+  const delta = (mint: string): number => {
+    const sum = (arr: TokenBalance[] | null | undefined) =>
+      (arr ?? []).filter((b) => b.mint === mint && b.owner === signer).reduce((s, b) => s + Number(b.uiTokenAmount.amount), 0);
+    return sum(tx.meta?.postTokenBalances) - sum(tx.meta?.preTokenBalances);
+  };
+  const usdc = delta(USDC_MINT.toBase58());
+  const yes = delta(view.yesMint);
+  const no = delta(view.noMint);
+  let kind: TradeKind | null = null;
+  let side: "yes" | "no" | undefined;
+  let usdcAmt = Math.abs(usdc);
+  let sharesAmt = 0;
+
+  if (names.has("InitializeMarket")) {
+    kind = "create";
+  } else if (names.has("Swap")) {
+    if (usdc < 0) {
+      kind = "buy";
+      side = yes > 0 ? "yes" : "no";
+      sharesAmt = Math.max(yes, no);
+    } else if (usdc > 0) {
+      kind = "sell";
+      side = yes < 0 ? "yes" : "no";
+      sharesAmt = Math.abs(Math.min(yes, no));
+    }
+  } else if (names.has("DepositLiquidity")) {
+    kind = "lp";
+  } else if (names.has("ClaimWinnings")) {
+    kind = "claim";
+    side = yes < 0 ? "yes" : "no";
+    sharesAmt = Math.abs(Math.min(yes, no));
+  } else if (names.has("ResolveMarket")) {
+    kind = "resolve";
+    const m = memoTexts(tx).find((t) => t.includes("hunch:resolve:"));
+    side = m?.endsWith("yes") ? "yes" : m?.endsWith("no") ? "no" : view.winningSide === 1 ? "yes" : view.winningSide === 2 ? "no" : undefined;
+    usdcAmt = 0;
+  }
+  if (!kind) return null;
+  return { sig, ts: tx.blockTime ?? 0, kind, side, trader: signer, usdc: usdcAmt, shares: sharesAmt };
+}
+
+/** A market's trades, newest first. */
+async function activity(view: MarketView): Promise<Trade[]> {
+  return cached(`activity:${view.pda}`, 10_000, async () => {
+    const sigs = await signatures(new PublicKey(view.pda), 200);
+    const txs = await parsedTxs(sigs.map((s) => s.signature));
+    const out: Trade[] = [];
+    txs.forEach((tx, i) => {
+      const t = tx && tradeOf(tx, sigs[i].signature, view);
+      if (t) out.push(t);
+    });
+    return out;
+  });
+}
+
+function historyOf(view: MarketView, trades: Trade[]): PricePoint[] {
+  return replayPrices(trades, view, { price: view.price, now: Date.now() / 1000 });
+}
+
+function summarize(view: MarketView, trades: Trade[]): MarketSummary {
+  const now = Date.now() / 1000;
+  const swaps = trades.filter((t) => t.kind === "buy" || t.kind === "sell");
+  const history = historyOf(view, trades);
+  return {
+    ...view,
+    volume: swaps.reduce((s, t) => s + t.usdc, 0),
+    trades: swaps.length,
+    traders: new Set(swaps.map((t) => t.trader)).size,
+    price24h: priceAt(history, now - 86400),
+    spark: resample(history, 32, view.startTs, Math.max(view.startTs + 1, Math.min(now, view.endTs))),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+/** Hunch markets with activity summaries, most active first. */
+export async function listMarkets(opts: { keepClosedFor?: number } = {}): Promise<MarketSummary[]> {
+  const keep = opts.keepClosedFor ?? 14 * 86400;
+  return cached(`list:${keep}`, 8_000, async () => {
+    const now = Date.now() / 1000;
+    const rows = (await hunchAccounts()).filter((r) => num(r.account.endTs) > now - keep || !r.account.resolved);
+    const out = await mapLimit(rows, 4, async (r) => {
+      const name = decodeName(r.account.name as number[]);
+      const view = toView(r.pda, r.account, decodeMeta(r.entry.memo, name));
+      const trades = await activity(view).catch(() => [] as Trade[]);
+      return summarize(view, trades);
+    });
+    return out;
+  });
+}
+
+export interface MarketDetail extends MarketSummary {
+  history: PricePoint[];
+  tape: Trade[];
+  /** Created through Hunch (has on-chain metadata). */
+  native: boolean;
+}
+
+/** One market (Hunch or any other pm-AMM USDC market) with full activity. */
+export async function getMarket(id: string): Promise<MarketDetail | null> {
+  const draft = await getMarketView(id);
+  if (!draft) return null;
+  const pda = new PublicKey(draft.pda);
+  const [trades, vaultBalance] = await Promise.all([
+    activity(draft).catch(() => [] as Trade[]),
+    cached(`vault:${draft.pda}`, 6_000, async () => {
+      try {
+        return Number((await connection().getTokenAccountBalance(readClient(connection()).marketVault(pda))).value.amount);
+      } catch {
+        return 0;
+      }
+    }),
+  ]);
+  const view = { ...draft, vaultBalance };
+  return { ...summarize(view, trades), history: historyOf(view, trades), tape: trades.slice(0, 80), native: view.meta != null };
+}
+
+/** Market state only (cheap): for building transactions and Blink cards. */
+export async function getMarketView(id: string): Promise<MarketView | null> {
+  const pda = marketPdaFromId(id);
+  if (!pda) return null;
+  const account = await cached(`market:${pda.toBase58()}`, 2_500, async () => {
+    return (await readClient(connection()).fetchMarket(pda)) as MarketAccount | null;
+  });
+  if (!account) return null;
+  if (!(account.collateralMint as PublicKey).equals(USDC_MINT)) return null;
+  const name = decodeName(account.name as number[]);
+  const meta = await metaFor(pda.toBase58(), name).catch(() => null);
+  return toView(pda, account, meta);
+}
+
+/** Drop cached state after a transaction lands, so the next read is fresh. */
+export function touch(pda: string): void {
+  invalidate(`market:${pda}`);
+  invalidate(`activity:${pda}`);
+  invalidate(`vault:${pda}`);
+  invalidate("hunch:accounts");
+  invalidate("list:");
+  invalidate("tape");
+}
+
+export function touchRegistry(): void {
+  invalidate("registry");
+  invalidate("hunch:accounts");
+  invalidate("list:");
+}
+
+export interface TapeItem extends Trade {
+  marketId: string;
+  question: string;
+}
+
+/** Latest trades placed through Hunch (app + Blinks), across all markets. */
+export async function liveTape(limit = 30): Promise<TapeItem[]> {
+  return cached("tape", 8_000, async () => {
+    const [sigs, rows] = await Promise.all([signatures(TAPE, limit), hunchAccounts()]);
+    const byPda = new Map(rows.map((r) => [r.pda.toBase58(), r]));
+    const txs = await parsedTxs(sigs.map((s) => s.signature));
+    const out: TapeItem[] = [];
+    txs.forEach((tx, i) => {
+      if (!tx) return;
+      const pda = pmAccount(tx, 1);
+      const row = pda ? byPda.get(pda) : undefined;
+      if (!row) return;
+      const name = decodeName(row.account.name as number[]);
+      const view = toView(row.pda, row.account, null);
+      const t = tradeOf(tx, sigs[i].signature, view);
+      if (t && (t.kind === "buy" || t.kind === "sell")) {
+        out.push({ ...t, marketId: view.id, question: decodeMeta(row.entry.memo, name)?.question ?? name });
+      }
+    });
+    return out;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Portfolio
+// ---------------------------------------------------------------------------
+
+export interface Position {
+  market: MarketSummary;
+  side: "yes" | "no";
+  shares: number;
+  /** Mark-to-market value, raw. Resolved: 1 per winning share. */
+  value: number;
+  claimable: boolean;
+}
+
+export interface Portfolio {
+  positions: Position[];
+  created: MarketSummary[];
+  usdc: number;
+  sol: number;
+}
+
+export async function getPortfolio(owner: PublicKey): Promise<Portfolio> {
+  const conn = connection();
+  const [accounts, sol, markets] = await Promise.all([
+    conn.getParsedTokenAccountsByOwner(owner, { programId: TOKEN_PROGRAM_ID }, "confirmed"),
+    conn.getBalance(owner, "confirmed"),
+    listMarkets({ keepClosedFor: 365 * 86400 }),
+  ]);
+  const byMint = new Map<string, { m: MarketSummary; side: "yes" | "no" }>();
+  for (const m of markets) {
+    byMint.set(m.yesMint, { m, side: "yes" });
+    byMint.set(m.noMint, { m, side: "no" });
+  }
+  let usdc = 0;
+  const positions: Position[] = [];
+  for (const { account } of accounts.value) {
+    const info = account.data.parsed?.info as { mint: string; tokenAmount: { amount: string } } | undefined;
+    if (!info) continue;
+    const amount = Number(info.tokenAmount.amount);
+    if (info.mint === USDC_MINT.toBase58()) usdc += amount;
+    const hit = byMint.get(info.mint);
+    if (!hit || amount <= 0) continue;
+    const { m, side } = hit;
+    const won = m.resolved && ((m.winningSide === 1 && side === "yes") || (m.winningSide === 2 && side === "no"));
+    const p = side === "yes" ? m.price : 1 - m.price;
+    positions.push({
+      market: m,
+      side,
+      shares: amount,
+      value: m.resolved ? (won ? amount : 0) : Math.floor(amount * p),
+      claimable: won,
+    });
+  }
+  const me = owner.toBase58();
+  return {
+    positions: positions.sort((a, b) => Number(b.claimable) - Number(a.claimable) || b.value - a.value),
+    created: markets.filter((m) => m.authority === me),
+    usdc,
+    sol,
+  };
+}
