@@ -61,6 +61,8 @@ export const SITE_TAGLINE = "Every take is a market.";
 /** Absolute site origin, used for Blink links and OG images. */
 export function siteUrl(): string {
   if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, "");
+  // VERCEL_* vars are server-only; in the browser the page's own origin is the truth.
+  if (typeof window !== "undefined") return window.location.origin;
   if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
   if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
   return "http://localhost:3000";
