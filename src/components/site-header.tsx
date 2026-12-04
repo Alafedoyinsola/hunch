@@ -10,7 +10,8 @@ import { ThemeToggle } from "./theme-toggle";
 import { cx } from "./ui";
 
 const NAV = [
-  { href: "/", label: "Front page" },
+  { href: "/", label: "Home" },
+  { href: "/#markets", label: "Markets" },
   { href: "/create", label: "Create" },
   { href: "/portfolio", label: "Portfolio" },
   { href: "/how", label: "How it works" },
@@ -23,6 +24,13 @@ export function SiteHeader() {
 /** Rendered while the route's pathname streams in (no active nav state). */
 export function SiteHeaderFallback() {
   return <HeaderFrame path={null} />;
+}
+
+/** Home only on "/", Markets on any market page, the rest by prefix. */
+function isActive(href: string, path: string): boolean {
+  if (href === "/") return path === "/";
+  if (href === "/#markets") return path.startsWith("/m/");
+  return path.startsWith(href);
 }
 
 function HeaderFrame({ path: rawPath }: { path: string | null }) {
@@ -42,9 +50,9 @@ function HeaderFrame({ path: rawPath }: { path: string | null }) {
         <div className="rule-double" />
         {/* Phones: logo left, controls right. md+: nav · centered masthead · controls. */}
         <div className={cx("grid grid-cols-[auto_1fr] items-center gap-3 md:grid-cols-[1fr_auto_1fr]", isHome ? "py-4 sm:py-6" : "py-3")}>
-          <nav className="hidden items-center gap-5 text-[13px] font-medium md:flex" aria-label="Main">
-            {NAV.slice(1).map((n) => (
-              <Link key={n.href} href={n.href} className={cx("link-underline", path.startsWith(n.href) ? "text-ink" : "text-ink-2 hover:text-ink")}>
+          <nav className="hidden items-center gap-4 text-[13px] font-medium md:flex lg:gap-5" aria-label="Main">
+            {NAV.map((n) => (
+              <Link key={n.href} href={n.href} aria-current={isActive(n.href, path) ? "page" : undefined} className={cx("link-underline whitespace-nowrap", isActive(n.href, path) ? "text-ink" : "text-ink-2 hover:text-ink")}>
                 {n.label}
               </Link>
             ))}
@@ -62,7 +70,7 @@ function HeaderFrame({ path: rawPath }: { path: string | null }) {
         </div>
         <nav className="-mx-1 flex gap-1 overflow-x-auto pb-2 text-[13px] font-medium md:hidden" aria-label="Main mobile">
           {NAV.map((n) => (
-            <Link key={n.href} href={n.href} className={cx("whitespace-nowrap rounded-full px-3 py-1", (n.href === "/" ? isHome : path.startsWith(n.href)) ? "bg-ink text-paper" : "text-ink-2")}>
+            <Link key={n.href} href={n.href} aria-current={isActive(n.href, path) ? "page" : undefined} className={cx("whitespace-nowrap rounded-full px-3 py-1", isActive(n.href, path) ? "bg-ink text-paper" : "text-ink-2")}>
               {n.label}
             </Link>
           ))}

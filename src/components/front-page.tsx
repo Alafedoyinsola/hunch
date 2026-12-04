@@ -48,7 +48,7 @@ export function FrontPage({ initial }: { initial: MarketSummary[] }) {
         </section>
       ) : null}
 
-      <section className="pt-8">
+      <section id="markets" className="scroll-mt-6 pt-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <h2 className="font-serif text-[36px] leading-none">All markets</h2>
           <div className="flex items-center gap-1 rounded-full border border-ink/15 bg-card p-1 text-[13px]">
