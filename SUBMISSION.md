@@ -5,10 +5,10 @@
 
 Links to fill in before submitting:
 
-- Live app: `https://…`
+- Live app: https://hunch-olive.vercel.app
 - Demo video: `https://…`
-- Repo: `https://github.com/…`
-- Example market Blink on dial.to: `https://dial.to/?action=solana-action:https://…/api/actions/m/<id>&cluster=devnet`
+- Repo: https://github.com/Alafedoyinsola/hunch
+- Example market Blink on dial.to: `https://dial.to/?action=solana-action:https://hunch-olive.vercel.app/api/actions/m/<id>&cluster=devnet` (fill in a seeded market id)
 
 ## Two-minute demo script
 

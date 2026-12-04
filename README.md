@@ -8,6 +8,8 @@ YES/NO buttons people can trade without leaving their feed. Prices come from
 Paradigm's **pm-AMM** (Spark's on-chain implementation), the AMM designed for
 outcome tokens that expire.
 
+> **Live:** https://hunch-olive.vercel.app (devnet)
+>
 > Built for the Solana Foundation *Perps & Prediction Markets* hackathon
 > (main track + Spark pm-AMM bounty). Runs on **devnet** with test USDC.
 
