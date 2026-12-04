@@ -67,7 +67,7 @@ export function TradePanel({ m, initialSide, onPreview }: { m: MarketView; initi
   }
 
   return (
-    <div className="rounded-3xl border border-ink bg-card p-5 shadow-[5px_5px_0_0_var(--color-ink)]">
+    <div className="glass-pop rounded-3xl p-5">
       <div className="flex items-center justify-between">
         <div className="flex gap-1 rounded-full bg-paper-2 p-1 text-[13px] font-semibold">
           {(["buy", "sell"] as const).map((k) => (
@@ -100,7 +100,7 @@ export function TradePanel({ m, initialSide, onPreview }: { m: MarketView; initi
               aria-pressed={active}
               className={cx(
                 "relative flex h-[68px] flex-col items-start justify-center rounded-2xl border-2 px-4 text-left transition-all",
-                active ? (s === "yes" ? "border-yes bg-yes text-paper" : "border-no bg-no text-paper") : s === "yes" ? "border-yes/25 bg-yes-soft text-yes-deep hover:border-yes" : "border-no/25 bg-no-soft text-no-deep hover:border-no",
+                active ? (s === "yes" ? "border-yes bg-yes text-on-solid" : "border-no bg-no text-on-solid") : s === "yes" ? "border-yes/25 bg-yes-soft text-yes-deep hover:border-yes" : "border-no/25 bg-no-soft text-no-deep hover:border-no",
               )}
             >
               <span className="text-[12px] font-semibold uppercase tracking-wider opacity-85">{s}</span>

@@ -40,10 +40,10 @@ export function MarketCard({ m, index = 0 }: { m: MarketSummary; index?: number 
       </div>
       <OddsBar price={m.price} className="mt-3" />
       <div className="relative z-10 mt-3 grid grid-cols-2 gap-2">
-        <Link href={`/m/${m.id}?side=yes`} className={cx("flex h-9 items-center justify-between rounded-lg bg-yes-soft px-3 text-[13px] font-semibold text-yes-deep transition-colors hover:bg-yes hover:text-paper", m.status !== "open" && "pointer-events-none opacity-50")}>
+        <Link href={`/m/${m.id}?side=yes`} className={cx("flex h-9 items-center justify-between rounded-lg bg-yes-soft px-3 text-[13px] font-semibold text-yes-deep transition-colors hover:bg-yes hover:text-on-solid", m.status !== "open" && "pointer-events-none opacity-50")}>
           Yes <span className="num">{cents(m.price)}</span>
         </Link>
-        <Link href={`/m/${m.id}?side=no`} className={cx("flex h-9 items-center justify-between rounded-lg bg-no-soft px-3 text-[13px] font-semibold text-no-deep transition-colors hover:bg-no hover:text-paper", m.status !== "open" && "pointer-events-none opacity-50")}>
+        <Link href={`/m/${m.id}?side=no`} className={cx("flex h-9 items-center justify-between rounded-lg bg-no-soft px-3 text-[13px] font-semibold text-no-deep transition-colors hover:bg-no hover:text-on-solid", m.status !== "open" && "pointer-events-none opacity-50")}>
           No <span className="num">{cents(1 - m.price)}</span>
         </Link>
       </div>

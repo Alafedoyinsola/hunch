@@ -106,7 +106,7 @@ export function HowScreen() {
           </div>
         </div>
 
-        <div className="rounded-3xl border border-ink bg-card p-5 shadow-[5px_5px_0_0_var(--color-ink)]">
+        <div className="glass-pop rounded-3xl p-5">
           <div className="grid gap-5 sm:grid-cols-2">
             <label className="block">
               <span className="kicker">Time left · {label(tau)}</span>
@@ -207,7 +207,7 @@ export function HowScreen() {
         </dl>
       </section>
 
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-ink p-8 text-paper">
+      <div className="flex flex-wrap items-center justify-between gap-4 ink-panel rounded-3xl bg-ink p-8 text-paper">
         <p className="font-serif text-[34px] leading-tight">Seen enough? Make your call.</p>
         <div className="flex gap-2">
           <Link href="/create" className="inline-flex h-12 items-center rounded-full bg-paper px-6 font-semibold text-ink hover:bg-mark">

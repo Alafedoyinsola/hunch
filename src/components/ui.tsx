@@ -67,7 +67,7 @@ export function StatusPill({ status, winningSide }: { status: MarketStatus; winn
   }
   const yes = winningSide === 1;
   return (
-    <span className={cx("inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-paper", yes ? "bg-yes" : "bg-no")}>
+    <span className={cx("inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-on-solid", yes ? "bg-yes" : "bg-no")}>
       Resolved {yes ? "Yes" : "No"}
     </span>
   );
@@ -100,10 +100,10 @@ export function Button({
         size === "sm" && "h-8 px-3.5 text-[13px]",
         size === "md" && "h-10 px-5 text-[14px]",
         size === "lg" && "h-12 px-6 text-[15px]",
-        variant === "ink" && "bg-ink text-paper shadow-[0_1px_0_0_rgba(0,0,0,.4)] hover:bg-ink-2",
-        variant === "yes" && "bg-yes text-paper hover:bg-yes-deep",
-        variant === "no" && "bg-no text-paper hover:bg-no-deep",
-        variant === "paper" && "border border-ink bg-card text-ink hover:bg-paper-2",
+        variant === "ink" && "bg-ink text-paper",
+        variant === "yes" && "bg-yes text-on-solid",
+        variant === "no" && "bg-no text-on-solid",
+        variant === "paper" && "border border-rule bg-card text-ink hover:border-ink/40",
         variant === "ghost" && "text-ink-2 hover:bg-paper-2 hover:text-ink",
         className,
       )}

@@ -1,19 +1,23 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 /*
  * Hunch: an editorial system. Newsprint paper, ink, two outcome colors.
  * Serif (Instrument Serif) for headlines and odds, Geist for UI, Geist Mono
  * for numbers. Color is reserved for meaning: green = YES, vermilion = NO.
  */
 @theme {
-  --color-paper: #f3efe6;
-  --color-paper-2: #ebe5d8;
-  --color-card: #faf8f3;
-  --color-ink: #16140f;
-  --color-ink-2: #4a463d;
-  --color-ink-3: #8a8476;
-  --color-rule: #d8d0bf;
-  --color-rule-2: #e4ddcf;
+  --color-paper: #f4f1ea;
+  --color-paper-2: #ebe6db;
+  --color-card: rgb(255 255 255 / 0.56);
+  --color-ink: #14130f;
+  --color-ink-2: #48443b;
+  --color-ink-3: #847f71;
+  --color-rule: rgb(20 19 15 / 0.13);
+  --color-rule-2: rgb(20 19 15 / 0.075);
+  --color-on-solid: #ffffff;
+  --color-on-mark: #16140f;
   --color-yes: #0b7a4b;
   --color-yes-deep: #075c38;
   --color-yes-soft: #d7ebdf;
@@ -21,6 +25,9 @@
   --color-no-deep: #9e2a22;
   --color-no-soft: #f4dad4;
   --color-mark: #f2dc6b;
+  --color-glow-yes: rgb(11 122 75 / 0.14);
+  --color-glow-no: rgb(200 55 45 / 0.10);
+  --color-glow-mark: rgb(242 220 107 / 0.30);
 
   --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
   --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
@@ -51,9 +58,57 @@
   }
 }
 
+
+/* Dark: obsidian glass. Same roles, re-tuned for light-on-dark contrast. */
+html.dark {
+  color-scheme: dark;
+  --color-paper: #0a0b0d;
+  --color-paper-2: #17191d;
+  --color-card: rgb(255 255 255 / 0.045);
+  --color-ink: #f1eee7;
+  --color-ink-2: #bab5aa;
+  --color-ink-3: #7f7a70;
+  --color-rule: rgb(255 255 255 / 0.11);
+  --color-rule-2: rgb(255 255 255 / 0.06);
+  --color-yes: #34c27e;
+  --color-yes-deep: #62dba0;
+  --color-yes-soft: rgb(52 194 126 / 0.15);
+  --color-no: #f2584c;
+  --color-no-deep: #ff8f85;
+  --color-no-soft: rgb(242 88 76 / 0.15);
+  --color-mark: #e9d061;
+  --color-on-solid: #08090b;
+  --color-glow-yes: rgb(52 194 126 / 0.16);
+  --color-glow-no: rgb(242 88 76 / 0.11);
+  --color-glow-mark: rgb(233 208 97 / 0.08);
+}
+
+/*
+ * Inverse panels (feature boxes, CTAs) stay dark in both themes: tokens flip inside,
+ * so bg-ink / text-paper keep meaning "dark surface, light text".
+ */
+.ink-panel {
+  --color-ink: #121316;
+  --color-ink-2: #23252a;
+  --color-paper: #f4f1ea;
+  --color-paper-2: #e6e1d6;
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgb(52 194 126 / 0.16), transparent 55%),
+    radial-gradient(120% 140% at 100% 100%, rgb(242 88 76 / 0.12), transparent 55%),
+    #121316 !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 24px 60px -28px rgb(0 0 0 / 0.55);
+  border: 1px solid rgb(255 255 255 / 0.07);
+}
+
 @layer base {
   html {
-    background: var(--color-paper);
+    background:
+      radial-gradient(60vw 50vw at 8% -10%, var(--color-glow-yes), transparent 70%),
+      radial-gradient(50vw 45vw at 100% 0%, var(--color-glow-mark), transparent 70%),
+      radial-gradient(55vw 50vw at 85% 105%, var(--color-glow-no), transparent 70%),
+      var(--color-paper);
+    background-attachment: fixed;
+    transition: background-color 0.3s var(--ease-out-quart), color 0.3s var(--ease-out-quart);
     color: var(--color-ink);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
@@ -72,11 +127,16 @@
     z-index: 100;
     opacity: 0.35;
     mix-blend-mode: multiply;
+    transition: opacity 0.3s;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.55 0 0 0 0 0.5 0 0 0 0 0.42 0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  html.dark body::before {
+    mix-blend-mode: screen;
+    opacity: 0.12;
   }
   ::selection {
     background: var(--color-mark);
-    color: var(--color-ink);
+    color: var(--color-on-mark);
   }
   :focus-visible {
     outline: 2px solid var(--color-ink);
@@ -94,6 +154,99 @@
 }
 
 @layer components {
+
+  /* Glass: every card floats over the ambient background. */
+  .bg-card {
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    backdrop-filter: blur(20px) saturate(160%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), 0 1px 2px rgb(20 19 15 / 0.04), 0 12px 32px -18px rgb(20 19 15 / 0.18);
+  }
+  html.dark .bg-card {
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 16px 40px -20px rgb(0 0 0 / 0.6);
+  }
+  /* Raised glass: trade panel, dialogs, menus. */
+  .glass-pop {
+    border: 1px solid rgb(255 255 255 / 0.7);
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.78), rgb(255 255 255 / 0.58));
+    -webkit-backdrop-filter: blur(28px) saturate(170%);
+    backdrop-filter: blur(28px) saturate(170%);
+    box-shadow:
+      0 0 0 1px rgb(20 19 15 / 0.06),
+      inset 0 1px 0 rgb(255 255 255 / 0.9),
+      0 2px 6px -2px rgb(20 19 15 / 0.08),
+      0 30px 60px -30px rgb(20 19 15 / 0.35);
+  }
+  html.dark .glass-pop {
+    border-color: rgb(255 255 255 / 0.09);
+    background: linear-gradient(180deg, rgb(32 34 39 / 0.78), rgb(20 21 25 / 0.66));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.08),
+      0 2px 6px -2px rgb(0 0 0 / 0.4),
+      0 30px 70px -30px rgb(0 0 0 / 0.8);
+  }
+
+  /*
+   * Premium buttons: solid fills get a top sheen, an inner highlight, a lift on hover and
+   * a press on click. Applies to every solid ink / YES / NO button and link-button.
+   */
+  :is(a, button, label).bg-ink,
+  :is(a, button, label).bg-yes,
+  :is(a, button, label).bg-no {
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0) 55%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.22),
+      inset 0 -1px 0 rgb(0 0 0 / 0.18),
+      0 1px 2px rgb(0 0 0 / 0.12),
+      0 8px 20px -10px var(--btn-glow, rgb(20 19 15 / 0.55));
+    transition: transform 0.18s var(--ease-out-quart), box-shadow 0.18s var(--ease-out-quart), background-color 0.18s, filter 0.18s;
+  }
+  :is(a, button).bg-yes { --btn-glow: rgb(11 122 75 / 0.7); }
+  :is(a, button).bg-no { --btn-glow: rgb(200 55 45 / 0.7); }
+  html.dark :is(a, button, label).bg-ink {
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.9), rgb(255 255 255 / 0) 70%);
+    --btn-glow: rgb(255 255 255 / 0.18);
+  }
+  html.dark :is(a, button).bg-yes { --btn-glow: rgb(52 194 126 / 0.45); }
+  html.dark :is(a, button).bg-no { --btn-glow: rgb(242 88 76 / 0.45); }
+  :is(a, button):not(:disabled):is(.bg-ink, .bg-yes, .bg-no):hover {
+    transform: translateY(-1px);
+    filter: brightness(1.06);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.26),
+      inset 0 -1px 0 rgb(0 0 0 / 0.18),
+      0 2px 4px rgb(0 0 0 / 0.12),
+      0 14px 28px -12px var(--btn-glow, rgb(20 19 15 / 0.6));
+  }
+  :is(a, button):not(:disabled):is(.bg-ink, .bg-yes, .bg-no):active {
+    transform: translateY(0) scale(0.98);
+    filter: brightness(0.97);
+  }
+  /* Glass buttons (outline, wallet, toggles) lift and catch the light on hover. */
+  :is(a, button).bg-card {
+    transition: transform 0.18s var(--ease-out-quart), box-shadow 0.18s var(--ease-out-quart), border-color 0.18s, background-color 0.18s;
+  }
+  :is(a, button).bg-card:not(:disabled):hover {
+    transform: translateY(-1px);
+    background-color: color-mix(in oklab, var(--color-card) 70%, var(--color-ink) 4%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 10px 24px -14px rgb(20 19 15 / 0.35);
+  }
+  html.dark :is(a, button).bg-card:not(:disabled):hover {
+    background-color: rgb(255 255 255 / 0.09);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 12px 28px -14px rgb(0 0 0 / 0.7);
+  }
+  :is(a, button).bg-card:not(:disabled):active {
+    transform: scale(0.98);
+  }
+  /* Soft YES/NO chips get a hairline and a gentle lift. */
+  :is(a, button).bg-yes-soft,
+  :is(a, button).bg-no-soft {
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 18%, transparent);
+    transition: transform 0.18s var(--ease-out-quart), background-color 0.18s, color 0.18s, box-shadow 0.18s;
+  }
+  :is(a, button).bg-yes-soft:hover,
+  :is(a, button).bg-no-soft:hover {
+    transform: translateY(-1px);
+  }
   .num {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
@@ -129,6 +282,12 @@
   }
 }
 
+/* Cross-fade surfaces when the theme flips. */
+html.theme-switching,
+html.theme-switching * {
+  transition: background-color 0.3s var(--ease-out-quart), border-color 0.3s var(--ease-out-quart), color 0.3s var(--ease-out-quart), box-shadow 0.3s var(--ease-out-quart) !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -152,17 +311,17 @@
   width: 28px;
   height: 28px;
   border-radius: 999px;
-  background: var(--color-paper);
-  border: 2px solid var(--color-ink);
-  box-shadow: 2px 2px 0 0 var(--color-ink);
+  background: linear-gradient(180deg, #ffffff, #ece8df);
+  border: 1px solid rgb(20 19 15 / 0.18);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 4px 12px -2px rgb(20 19 15 / 0.35);
 }
 .odds-range::-moz-range-thumb {
   width: 26px;
   height: 26px;
   border-radius: 999px;
-  background: var(--color-paper);
-  border: 2px solid var(--color-ink);
-  box-shadow: 2px 2px 0 0 var(--color-ink);
+  background: linear-gradient(180deg, #ffffff, #ece8df);
+  border: 1px solid rgb(20 19 15 / 0.18);
+  box-shadow: 0 4px 12px -2px rgb(20 19 15 / 0.35);
 }
 .odds-range:focus-visible {
   outline: 2px solid var(--color-ink);

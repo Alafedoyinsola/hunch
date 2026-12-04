@@ -124,7 +124,7 @@ function FreshBanner({ m }: { m: MarketDetail }) {
 
 I'm calling it. Trade it right here 👇`)}&url=${encodeURIComponent(link)}`;
   return (
-    <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-mark px-5 py-4">
+    <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-mark px-5 py-4 text-on-mark">
       <div>
         <p className="font-serif text-[24px] leading-none">Hot off the press.</p>
         <p className="mt-1 text-[13px] text-ink-2">Your market is live on Solana. Post the link and it unfurls as a Blink anyone can trade.</p>
@@ -140,7 +140,7 @@ I'm calling it. Trade it right here 👇`)}&url=${encodeURIComponent(link)}`;
         >
           Copy link
         </Button>
-        <a href={tweet} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center rounded-full bg-ink px-3.5 text-[13px] font-semibold text-paper hover:bg-ink-2">
+        <a href={tweet} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center rounded-full bg-ink px-3.5 text-[13px] font-semibold text-paper">
           Post on X
         </a>
       </div>
@@ -165,7 +165,7 @@ function ResolvedOrTrade({ m, initialSide, onPreview }: { m: MarketDetail; initi
   const won = m.winningSide === 1 ? "YES" : "NO";
   const mine = data?.positions.find((p) => p.market.id === m.id && p.claimable);
   return (
-    <div className="rounded-3xl border border-ink bg-card p-6 text-center shadow-[5px_5px_0_0_var(--color-ink)]">
+    <div className="glass-pop rounded-3xl p-6 text-center">
       <p className="kicker">Final</p>
       <p className={cx("font-serif text-[64px] leading-none", won === "YES" ? "text-yes" : "text-no")}>{won}</p>
       <p className="mt-2 text-[14px] text-ink-2">Every {won} share now redeems for $1.00.</p>
@@ -296,7 +296,7 @@ function Share({ m }: { m: MarketDetail }) {
         >
           Copy link
         </Button>
-        <a href={tweet} target="_blank" rel="noreferrer" className="inline-flex h-8 flex-1 items-center justify-center rounded-full bg-ink text-[13px] font-semibold text-paper hover:bg-ink-2">
+        <a href={tweet} target="_blank" rel="noreferrer" className="inline-flex h-8 flex-1 items-center justify-center rounded-full bg-ink text-[13px] font-semibold text-paper">
           Post on X
         </a>
       </div>

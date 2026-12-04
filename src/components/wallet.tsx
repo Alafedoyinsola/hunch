@@ -81,7 +81,7 @@ function AccountMenu({ onClose }: { onClose: () => void }) {
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -6, scale: 0.98 }}
       transition={{ duration: 0.16 }}
-      className="absolute right-0 top-10 z-50 w-[300px] origin-top-right rounded-2xl border border-ink bg-card p-4 shadow-[5px_5px_0_0_var(--color-ink)]"
+      className="absolute right-0 top-10 z-50 w-[300px] origin-top-right glass-pop rounded-2xl p-4"
     >
       <div className="flex items-center gap-3">
         <Avatar seed={addr} size={36} />
@@ -163,7 +163,7 @@ export function ConnectModal() {
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 24, opacity: 0 }}
             transition={{ type: "spring", stiffness: 380, damping: 32 }}
-            className="w-full max-w-[420px] rounded-3xl border border-ink bg-card p-6 shadow-[6px_6px_0_0_var(--color-ink)]"
+            className="w-full max-w-[420px] glass-pop rounded-3xl p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <p className="kicker">Devnet · test money only</p>

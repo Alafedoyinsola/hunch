@@ -318,7 +318,7 @@ export function CreateForm() {
             </p>
           </Section>
 
-          <div className="sticky bottom-3 z-20 rounded-3xl border border-ink bg-paper/95 p-4 shadow-[5px_5px_0_0_var(--color-ink)] backdrop-blur lg:static lg:shadow-[5px_5px_0_0_var(--color-ink)]">
+          <div className="sticky bottom-3 z-20 glass-pop rounded-3xl p-4 lg:static">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 text-[13px] leading-snug text-ink-2">
                 <p className="font-semibold text-ink">

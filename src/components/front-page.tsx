@@ -109,10 +109,10 @@ function LeadStory({ m }: { m: MarketSummary }) {
       </div>
       <OddsBar price={m.price} className="mt-6" height={8} />
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <Link href={`/m/${m.id}?side=yes`} className="inline-flex h-12 items-center gap-3 rounded-full bg-yes px-6 font-semibold text-paper transition-colors hover:bg-yes-deep">
+        <Link href={`/m/${m.id}?side=yes`} className="inline-flex h-12 items-center gap-3 rounded-full bg-yes px-6 font-semibold text-on-solid">
           Buy YES <span className="num opacity-80">{cents(m.price)}</span>
         </Link>
-        <Link href={`/m/${m.id}?side=no`} className="inline-flex h-12 items-center gap-3 rounded-full bg-no px-6 font-semibold text-paper transition-colors hover:bg-no-deep">
+        <Link href={`/m/${m.id}?side=no`} className="inline-flex h-12 items-center gap-3 rounded-full bg-no px-6 font-semibold text-on-solid">
           Buy NO <span className="num opacity-80">{cents(1 - m.price)}</span>
         </Link>
         <span className="num ml-auto text-[13px] text-ink-3">
@@ -144,7 +144,7 @@ function SecondStory({ m }: { m: MarketSummary }) {
 
 function HowBox() {
   return (
-    <div className="rounded-2xl bg-ink p-5 text-paper">
+    <div className="ink-panel rounded-2xl bg-ink p-5 text-paper">
       <p className="kicker text-paper/60">How Hunch works</p>
       <ol className="mt-3 space-y-3 text-[14px] leading-snug">
         {[
@@ -181,7 +181,7 @@ function EmptyFront() {
         </h1>
         <p className="mt-5 max-w-[52ch] text-[16px] leading-relaxed text-ink-2">Ask a yes/no question, seed it with test USDC, and share it: the link unfurls as a Blink anyone can trade from their feed.</p>
         <div className="mt-6 flex gap-3">
-          <Link href="/create" className="inline-flex h-12 items-center rounded-full bg-ink px-6 font-semibold text-paper hover:bg-ink-2">
+          <Link href="/create" className="inline-flex h-12 items-center rounded-full bg-ink px-6 font-semibold text-paper">
             Create the first market
           </Link>
           <Link href="/how" className="inline-flex h-12 items-center rounded-full border border-ink px-6 font-semibold hover:bg-card">

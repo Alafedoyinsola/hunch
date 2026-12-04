@@ -6,6 +6,7 @@ import { useTape } from "@/lib/client/api";
 import { useNow } from "@/lib/client/use-now";
 import { ago, shortAddr, usd } from "@/lib/market";
 import { WalletButton } from "./wallet";
+import { ThemeToggle } from "./theme-toggle";
 import { cx } from "./ui";
 
 const NAV = [
@@ -55,6 +56,7 @@ function HeaderFrame({ path: rawPath }: { path: string | null }) {
             {isHome ? <span className="mt-1 block font-serif text-[15px] italic text-ink-2 sm:text-[17px]">Every take is a market.</span> : null}
           </Link>
           <div className="flex items-center justify-end gap-2">
+            <ThemeToggle />
             <WalletButton />
           </div>
         </div>

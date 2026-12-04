@@ -39,7 +39,7 @@ export function PortfolioScreen() {
           <Button variant="ghost" onClick={fund} disabled={funding}>
             {funding ? "Requesting…" : "Get test USDC"}
           </Button>
-          <Link href="/create" className="inline-flex h-10 items-center rounded-full bg-ink px-5 text-[14px] font-semibold text-paper hover:bg-ink-2">
+          <Link href="/create" className="inline-flex h-10 items-center rounded-full bg-ink px-5 text-[14px] font-semibold text-paper">
             Create a market
           </Link>
         </div>
@@ -154,7 +154,7 @@ function PositionRow({ p }: { p: Position }) {
             >
               Cash out
             </Button>
-            <Link href={`/m/${m.id}?side=${p.side}`} className="inline-flex h-8 items-center rounded-full bg-ink px-3.5 text-[13px] font-semibold text-paper hover:bg-ink-2">
+            <Link href={`/m/${m.id}?side=${p.side}`} className="inline-flex h-8 items-center rounded-full bg-ink px-3.5 text-[13px] font-semibold text-paper">
               Trade
             </Link>
           </div>
