@@ -305,14 +305,27 @@ export async function listMarkets(opts: { keepClosedFor?: number } = {}): Promis
   return cached(`list:${keep}`, 8_000, async () => {
     const now = Date.now() / 1000;
     const rows = (await hunchAccounts()).filter((r) => num(r.account.endTs) > now - keep || !r.account.resolved);
-    const out = await mapLimit(rows, 4, async (r) => {
+    const vaults = await vaultBalances(rows.map((r) => r.pda));
+    const out = await mapLimit(rows, 4, async (r, i) => {
       const name = decodeName(r.account.name as number[]);
-      const view = toView(r.pda, r.account, decodeMeta(r.entry.memo, name));
+      const view = toView(r.pda, r.account, decodeMeta(r.entry.memo, name), vaults[i]);
       const trades = await activity(view).catch(() => [] as Trade[]);
       return summarize(view, trades);
     });
     return out;
   });
+}
+
+/** Collateral in each market's vault, in one batched read (SPL amount: u64 LE at byte 64). */
+async function vaultBalances(pdas: PublicKey[]): Promise<number[]> {
+  if (!pdas.length) return [];
+  const client = readClient(connection());
+  try {
+    const infos = await connection().getMultipleAccountsInfo(pdas.map((p) => client.marketVault(p)));
+    return infos.map((a) => (a && a.data.length >= 72 ? Number(a.data.readBigUInt64LE(64)) : 0));
+  } catch {
+    return pdas.map(() => 0);
+  }
 }
 
 export interface MarketDetail extends MarketSummary {
