@@ -34,6 +34,20 @@ The app itself is the newsroom around those links: a front page ranked by
 volume, a live tape of trades, a portfolio, and a market page with the price
 chart and the trade panel.
 
+## Built to be played, not just traded
+
+| | |
+|---|---|
+| **Swipe** (`/play`) | Tinder for predictions: swipe right for YES, left for NO, pick a $1–$25 stake. Every swipe is a real on-chain trade. Ends on a shareable round card. |
+| **Leaderboard** (`/leaders`) | Profit, volume and trades per wallet, rebuilt from chain. Badges: 🎯 Sharp, 🔥 Degen, 🐋 Whale, 🧠 Contrarian. Market creators are tagged and excluded from badges. |
+| **Duels** | "I bet YES. Take the other side?" A challenge link opens the market with the opposite side preselected, and its X preview shows the challenge. |
+| **Opinions** | Comments on every market, each one a memo signed by its author and tagged with the side they hold ("YES holder"), with a YES/NO sentiment bar. |
+| **Profiles + usernames** (`/u/<wallet or name>`) | Rank, badges, P&L, trades, positions, markets created and opinions. Pick an `@name`: it's claimed by a memo your wallet signs, first come first served, and shows everywhere on the site. |
+| **Live pulse** | Trades by anyone pop up on the market page as they land, with a price flash. |
+| **Embeds** | `/embed/m/<id>` is a live odds card for any blog or site (`?theme=light|dark`). |
+| **Search** | Press `/`. Paste a wallet to open its profile, a market link to open it; a search with no results offers to create that market. |
+| **Full lifecycle** | Every market page shows Created → First trade → Closes → Resolved → Paid out, each step linked to its transaction. The *Settled* filter shows finished markets. |
+
 ## What's inside
 
 | | |
@@ -43,15 +57,17 @@ chart and the trade panel.
 | **No database** | Create transactions reference a fixed *registry* address and trades reference a *tape* address, as extra read-only accounts on the ComputeBudget instruction. `getSignaturesForAddress` on those two keys gives you every Hunch market and trade, from any client. Market metadata (question, rules, source, category) rides in a Memo in the create transaction. |
 | **Fits in one packet** | Create = initialize market + first deposit + metadata memo + registry tag, budgeted to Solana's 1,232-byte limit (worst case: 1,203 bytes, enforced by a test). The create form shows the on-chain bytes left as you type. |
 | **One write path** | The site's trade panel calls the same Action endpoints the Blinks use, then signs, relays and confirms. Whatever works on hunch works in the feed. |
-| **Instant wallet** | Visitors without a wallet get a browser-local keypair funded from the pm-AMM faucet: one tap and they're trading. Wallet Standard wallets (Phantom, Backpack, Solflare…) work too. The burner key can be exported from the wallet menu. |
+| **Instant wallet, locked down** | Visitors without a wallet get one in a tap, funded with test USDC plus fee SOL. Its private key is a **non-extractable WebCrypto Ed25519 key**: the browser signs with it but no script, extension or Hunch itself can read it. A backup copy is encrypted under a **user-chosen PIN** (PBKDF2-SHA256, 600k rounds, AES-GCM); copying the key always asks for the PIN, and 5 wrong tries lock it for 5 minutes. Wallet Standard wallets (Phantom, Backpack, Solflare…) work too. |
+| **Fees covered** | New wallets get 0.02 devnet SOL from a sponsor key, and a *SOL for fees* button tops up wallets that run low (rate-limited per wallet and per hour). |
 | **Live images** | Blink icons and link previews are generated per market (`/api/img/m/[id]`) with the current odds and sparkline, cache-busted by price bucket so the feed card stays current. The create page previews the exact image before the market exists. |
 
 ### Pages
 
-- `/`: front page. Lead market, second stories, a ranked grid with category and sort filters.
+- `/`: front page. Hero with live stats, lead market, second stories, search, and a ranked grid with category and sort filters (trending, new, closing soon, settled).
 - `/m/[id]`: market. Odds, step chart with crosshair, rules / activity / *under the hood* (the live Φ curve with your trade previewed on it), trade panel, your position, creator controls, and a working Blink preview with share links.
-- `/create`: question, rules (with an on-chain byte meter), opening-odds slider, liquidity and duration, the pool your deposit will create drawn on the pm-AMM curve, and a live Blink / front-page preview.
+- `/create`: question, rules (with an on-chain byte meter), opening-odds slider, liquidity, and a close time (presets or a custom date and time), the pool your deposit will create drawn on the pm-AMM curve, and a live Blink / front-page preview.
 - `/portfolio`: net worth, positions marked to the pm-AMM price, one-tap cash-out and claim, your markets with resolve prompts.
+- `/play`, `/leaders`, `/u/[address]`, `/embed/m/[id]`: see above.
 - `/how`: an interactive explainer. Drag the clock and watch the same $100 trade move the odds more as the deadline approaches.
 
 ## Architecture
@@ -64,8 +80,9 @@ X post ──▶ Blink client ──GET /actions.json──▶ /api/actions/m/:i
 
 hunch.app ──▶ same Action endpoints ──▶ sign (adapter or instant wallet) ──▶ /api/tx relay + confirm
 
-Read side:  getSignaturesForAddress(REGISTRY | TAPE) ──▶ parse memos, balance deltas, logs
-            ──▶ market list, price history (replayed through the curve), live tape, portfolios
+Read side:  getSignaturesForAddress(REGISTRY | TAPE | comment tag | NAMES) ──▶ parse memos, balance deltas, logs
+            ──▶ market list, price history (replayed through the curve), live tape, portfolios,
+                leaderboard, profiles, opinions, usernames
 ```
 
 ```
@@ -74,16 +91,20 @@ src/
     api/actions/…        Solana Actions: market trade/sell, claim, create, done
     actions.json/        Blink URL mapping
     api/img/…            OG / Blink images (market, draft preview, create)
-    api/markets|tape|portfolio|tx|refresh|faucet
-    page.tsx, m/[id], create, portfolio, how
+    api/markets|tape|portfolio|tx|refresh|faucet|gas
+    api/leaders|profile|comments|names
+    page.tsx, m/[id], create, portfolio, how, play, leaders, u/[address], embed
   components/            UI (trade panel, Φ curve, charts, Blink preview, wallet…)
   lib/
     pm-math.ts           pm-AMM math port (+ tests)
     tx.ts                transaction builders (+ packet-size test)
     meta.ts              on-chain metadata codec and byte budget
+    names.ts             username rules + first-claim-wins replay (+ tests)
     blink.ts             market → Action card
-    server/chain.ts      chain reads: registry, activity, history, portfolio
+    server/chain.ts      chain reads: registry, activity, history, portfolio, leaders, profiles, opinions, names
+    server/sponsor.ts    rate-limited fee SOL from the sponsor key
     server/cache.ts      in-flight dedupe + TTL + stale fallback
+    client/key-vault.ts  instant-wallet key store: non-extractable signing key + PIN-encrypted backup
     client/…             wallet layer, action runner, queries, clock, toasts
 ```
 
@@ -104,11 +125,12 @@ pnpm dev                     # http://localhost:3000
 | `SOLANA_RPC_URL` | Server reads. **Use a private devnet RPC** (free Helius key). The public endpoint rate-limits `getTransaction`, which history, the tape and portfolios depend on. |
 | `NEXT_PUBLIC_SOLANA_RPC_URL` | Browser RPC for the wallet adapter. |
 | `NEXT_PUBLIC_SITE_URL` | Absolute base URL for Action links and images. Auto-detected on Vercel. |
+| `HUNCH_SPONSOR_SECRET` | Optional. JSON byte array of a devnet keypair that pays fee SOL to new and low wallets. Without it, *SOL for fees* falls back to the public devnet airdrop. Keep it out of git. |
 
 Checks:
 
 ```bash
-pnpm typecheck && pnpm lint && pnpm test   # unit tests: math + tx size
+pnpm typecheck && pnpm lint && pnpm test   # unit tests: math, tx size, usernames
 LIVE=1 pnpm test:live                      # optional: reads devnet (MARKET_ID=… to pin one)
 pnpm build
 ```
@@ -147,12 +169,18 @@ provision.
 - Devnet only: test USDC has no value. The faucet is the pm-AMM devnet faucet
   and has a daily cap.
 - History is rebuilt from chain data, so its depth depends on your RPC.
+- The instant wallet is for test funds. Anyone using the same unlocked browser
+  can trade with it (one-tap trading is the point); the PIN guards copying the key.
+  Pages send `frame-ancestors 'none'` so no other site can frame a Trade button
+  (only the read-only embed card can be framed).
+- Usernames and opinions are permanent on-chain memos. A name can be changed or
+  cleared, which frees it for others.
 
 ## Roadmap
 
 - Optimistic resolution with a bond and challenge window.
 - LP deposits from the market page (the program supports it; the UI seeds only at create).
-- Creator profiles with resolution track records.
+- Resolution track records on creator profiles.
 - Blink unfurl registration and a mainnet deployment once pm-AMM ships there.
 
 ## License
