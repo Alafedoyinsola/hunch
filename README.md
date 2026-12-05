@@ -10,7 +10,7 @@ outcome tokens that expire.
 
 > **Live:** https://hunch-olive.vercel.app (devnet)
 >
-> **Videos:** [demo](https://youtu.be/ATv2LSQK5Zo) · [technical walkthrough](https://youtu.be/k8slYM09SsE)
+> **Videos:** [demo](https://youtu.be/ATv2LSQK5Zo) · [technical walkthrough](https://youtu.be/B1UQUfEnQdM)
 >
 > Built for the Solana Foundation *Perps & Prediction Markets* hackathon
 > (main track + Spark pm-AMM bounty). Runs on **devnet** with test USDC.
