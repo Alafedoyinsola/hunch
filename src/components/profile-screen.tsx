@@ -8,7 +8,8 @@ import { useNow } from "@/lib/client/use-now";
 import { useToast } from "@/lib/client/toast";
 import { explorerAccount, explorerTx, siteUrl } from "@/lib/config";
 import { ago, cents, questionOf, shares, shortAddr, usd } from "@/lib/market";
-import type { BadgeName } from "@/lib/server/chain";
+import type { BadgeName, CalledIt } from "@/lib/server/chain";
+import type { Foresight } from "@/lib/foresight";
 import { MarketCard } from "./market-card";
 import { Avatar } from "./wallet";
 import { cx } from "./ui";
@@ -21,7 +22,7 @@ const BADGE: Record<BadgeName, { icon: string; hint: string }> = {
   Contrarian: { icon: "🧠", hint: "Most buys under 30¢" },
 };
 
-type Tab = "trades" | "positions" | "markets" | "takes";
+type Tab = "trades" | "called" | "positions" | "markets" | "takes";
 
 export function ProfileScreen({ address }: { address: string }) {
   const { data: p, isLoading, error } = useProfile(address);
@@ -43,6 +44,7 @@ export function ProfileScreen({ address }: { address: string }) {
 
   const tabs: [Tab, string, number][] = [
     ["trades", "Trades", p?.trades.length ?? 0],
+    ["called", "Called it", p?.called.length ?? 0],
     ["positions", "Positions", p?.positions.length ?? 0],
     ["markets", "Markets created", p?.created.length ?? 0],
     ["takes", "Opinions", p?.comments.length ?? 0],
@@ -116,6 +118,8 @@ export function ProfileScreen({ address }: { address: string }) {
         </dl>
       </section>
 
+      {s ? <ForesightPanel f={s.foresight} mine={mine} /> : null}
+
       <div className="mt-8 flex gap-1 overflow-x-auto border-b border-rule text-[14px] font-semibold [scrollbar-width:none]" role="tablist">
         {tabs.map(([k, label, n]) => (
           <button
@@ -157,6 +161,16 @@ export function ProfileScreen({ address }: { address: string }) {
             </ul>
           ) : (
             <Empty mine={mine} what="trades" />
+          )
+        ) : tab === "called" ? (
+          p.called.length ? (
+            <ul className="divide-y divide-rule">
+              {p.called.map((c) => (
+                <CalledRow key={c.sig} c={c} who={username ? `@${username}` : shortAddr(address)} mine={mine} />
+              ))}
+            </ul>
+          ) : (
+            <Empty mine={mine} what="winning calls" />
           )
         ) : tab === "positions" ? (
           p.positions.length ? (
@@ -221,5 +235,89 @@ function Empty({ mine, what, cta }: { mine: boolean; what: string; cta?: { href:
         </Link>
       ) : null}
     </div>
+  );
+}
+
+/** Proof of Foresight: edge, hit rate, Brier score and calibration, from resolved buys. */
+function ForesightPanel({ f, mine }: { f: Foresight; mine: boolean }) {
+  const tone = !f.scored ? "text-ink-3" : f.edge >= 3 ? "text-yes" : f.edge <= -3 ? "text-no" : "text-ink";
+  return (
+    <section className="mt-6 rounded-[24px] border border-ink/15 bg-card p-5 sm:p-7" aria-label="Proof of Foresight">
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <div>
+          <p className="kicker">Proof of Foresight</p>
+          <p className={cx("mt-1 font-serif text-[30px] leading-tight", tone)}>{f.label}</p>
+        </div>
+        <p className="max-w-[420px] text-[12px] leading-relaxed text-ink-3">
+          Not profit: how good {mine ? "your" : "their"} calls are. Every buy in a resolved market is a forecast at the price paid. Each buy counts once, whatever its size, and markets {mine ? "you" : "they"} created don&apos;t count.
+        </p>
+      </div>
+      <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {(
+          [
+            ["Edge", f.n ? `${f.edge > 0 ? "+" : f.edge < 0 ? "−" : ""}${Math.abs(f.edge).toFixed(1)} pts` : "—", "How underpriced the sides bought were, on average"],
+            ["Hit rate", f.n ? `${Math.round((f.hits / f.n) * 100)}%` : "—", "Buys whose side won"],
+            ["Brier score", f.n ? f.brier.toFixed(3) : "—", "0 is perfect, 0.25 is a coin flip"],
+            ["Resolved buys", String(f.n), "Buys in markets that have resolved"],
+          ] as const
+        ).map(([k, v, hint]) => (
+          <div key={k} className="rounded-2xl bg-paper-2 p-4" title={hint}>
+            <dt className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-3">{k}</dt>
+            <dd className="num mt-1 text-[24px] font-semibold leading-none">{v}</dd>
+            <p className="mt-1.5 text-[11px] leading-snug text-ink-3">{hint}</p>
+          </div>
+        ))}
+      </dl>
+      <div className="mt-5">
+        <p className="kicker">Calibration: price paid vs how often it happened</p>
+        <ul className="mt-3 space-y-3">
+          {f.buckets.map((b) => (
+            <li key={b.label} className="grid grid-cols-[150px_1fr_86px] items-center gap-3 text-[13px] sm:grid-cols-[190px_1fr_110px]">
+              <span className="text-ink-2">{b.label}</span>
+              <div className="relative h-3 rounded-full bg-paper-2">
+                {b.n ? (
+                  <>
+                    <div className={cx("absolute inset-y-0 left-0 rounded-full", b.hitRate >= b.avgPrice ? "bg-yes" : "bg-no")} style={{ width: `${Math.max(2, b.hitRate * 100)}%` }} />
+                    <div className="absolute -inset-y-1 w-0.5 bg-ink" style={{ left: `${b.avgPrice * 100}%` }} title={`Paid ${Math.round(b.avgPrice * 100)}¢ on average`} />
+                  </>
+                ) : null}
+              </div>
+              <span className="num text-right text-ink-3">{b.n ? `${Math.round(b.hitRate * 100)}% vs ${Math.round(b.avgPrice * 100)}¢` : "no buys"}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-[11px] text-ink-3">Bar: how often those buys won. Line: the average price paid. A bar past its line means {mine ? "you" : "they"} saw it coming before the market did.</p>
+      </div>
+    </section>
+  );
+}
+
+function CalledRow({ c, who, mine }: { c: CalledIt; who: string; mine: boolean }) {
+  const href = `/called/${c.marketId}/${c.sig}`;
+  const url = `${siteUrl()}${href}`;
+  const text = `${mine ? "I" : who} called it: bought ${c.side.toUpperCase()} at ${Math.max(1, Math.round(c.price * 100))}¢ on "${c.question}", and it happened. Verified on Solana 👇`;
+  return (
+    <li className="flex flex-wrap items-center gap-3 py-3 text-[14px]">
+      <span className={cx("num w-36 shrink-0 font-semibold", c.side === "yes" ? "text-yes" : "text-no")}>
+        {c.side.toUpperCase()} at {Math.max(1, Math.round(c.price * 100))}¢ ✓
+      </span>
+      <Link href={href} className="min-w-0 flex-1 truncate font-serif text-[17px] hover:underline">
+        {c.question}
+      </Link>
+      <span className="num shrink-0 text-ink-2">
+        {usd(c.usdc)} → {usd(c.shares)}
+      </span>
+      <Link href={href} className="text-[13px] font-semibold underline underline-offset-2">
+        Card
+      </Link>
+      <a
+        href={`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex h-8 items-center rounded-full bg-ink px-3 text-[12px] font-semibold text-paper"
+      >
+        Share
+      </a>
+    </li>
   );
 }

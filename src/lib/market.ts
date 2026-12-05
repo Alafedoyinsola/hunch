@@ -37,6 +37,8 @@ export interface MarketSummary extends MarketView {
   volume: number;
   trades: number;
   traders: number;
+  /** Crowd markets: wallets counted toward the target so far (team excluded, $1+ bought). */
+  crowd?: number;
   /** YES price 24h ago (or at open), for the change badge. */
   price24h: number;
   spark: number[];

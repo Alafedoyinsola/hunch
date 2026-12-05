@@ -1,7 +1,7 @@
 import { actionError, actionJson, actionOptions, readAccount, type ActionGetResponse, type ActionPostResponse } from "@/lib/actions";
 import { MICRO, siteUrl } from "@/lib/config";
 import { DURATIONS, durationSecs } from "@/lib/durations";
-import { autoProblem, autoQuestion, autoRules, type AutoRule } from "@/lib/auto";
+import { autoQuestion, autoRules, isCrowd, parseAuto, type AutoRule } from "@/lib/auto";
 import { validateCreate } from "@/lib/meta";
 import { resolverKey } from "@/lib/server/resolver";
 import { connection } from "@/lib/server/chain";
@@ -58,13 +58,16 @@ export async function POST(req: Request) {
     if (!secs) return actionError("Pick when trading closes.");
     if (secs < 570) return actionError("Pick a close time at least 10 minutes from now.");
 
-    // Auto-resolve: a price rule Hunch's resolver settles at close.
-    const rawAuto = (json.auto ?? (q.get("asset") ? { asset: q.get("asset"), op: q.get("op"), target: Number(q.get("target")) } : undefined)) as Partial<AutoRule> | undefined;
+    // Auto-resolve: a price rule, or a crowd rule (the market settles on its own
+    // trader count). Hunch's resolver settles both at close.
+    const rawAuto = (json.auto ?? (q.get("asset") ? { asset: q.get("asset"), op: q.get("op"), target: q.get("target") } : undefined)) as
+      | { asset?: unknown; op?: unknown; target?: unknown }
+      | undefined;
     let auto: AutoRule | undefined;
     if (rawAuto) {
-      const problem = autoProblem({ ...rawAuto, target: Number(rawAuto.target) });
-      if (problem) return actionError(problem);
-      auto = { asset: rawAuto.asset!, op: rawAuto.op!, target: Number(rawAuto.target) };
+      const parsed = parseAuto(rawAuto);
+      if (typeof parsed === "string") return actionError(parsed);
+      auto = parsed;
     }
     const resolver = auto ? resolverKey() : null;
     if (auto && !resolver) return actionError("Auto-resolve isn't available right now. Create it with your own rules instead.", 503);
@@ -72,7 +75,7 @@ export async function POST(req: Request) {
       new Date((Date.now() / 1000 + secs + 30) * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }) + " UTC";
     const { meta, name } = validateCreate(
       auto
-        ? { question: pick("question")?.trim() || autoQuestion(auto, closeLabel), rules: autoRules(auto), category: "Crypto", auto }
+        ? { question: pick("question")?.trim() || autoQuestion(auto, closeLabel), rules: autoRules(auto), category: isCrowd(auto) ? "Internet" : "Crypto", auto }
         : { question: pick("question"), rules: pick("rules"), source: pick("source"), category: pick("category") ?? "Other" },
     );
     const odds = Number(pick("odds") ?? 50);

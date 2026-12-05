@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { autoTag, isCrowd } from "@/lib/auto";
 import { cents, questionOf, usd, type MarketSummary } from "@/lib/market";
 import { Countdown, OddsBar, Sparkline, StatusPill, Tween, cx } from "./ui";
 
@@ -21,7 +22,7 @@ export function MarketCard({ m, index = 0 }: { m: MarketSummary; index?: number 
       <div className="flex items-center justify-between gap-2">
         <p className="kicker">
           {m.meta?.category ?? "Market"}
-          {m.meta?.auto ? <span title={`Resolves itself at close from the ${m.meta.auto.asset} price`} className="ml-1.5 text-ink-2">· ⚡ Auto</span> : null}
+          {m.meta?.auto ? <span title={autoTag(m.meta.auto)} className="ml-1.5 text-ink-2">· ⚡ {isCrowd(m.meta.auto) ? `${m.crowd ?? 0}/${m.meta.auto.target} traders` : "Auto"}</span> : null}
         </p>
         {m.status === "open" ? <Countdown endTs={m.endTs} className="text-[11px] text-ink-3" /> : <StatusPill status={m.status} winningSide={m.winningSide} />}
       </div>

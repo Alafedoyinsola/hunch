@@ -9,7 +9,7 @@ import { useMarket, usePortfolio } from "@/lib/client/api";
 import { useHunchWallet } from "@/lib/client/wallet";
 import { useNow } from "@/lib/client/use-now";
 import { useToast } from "@/lib/client/toast";
-import { autoExplain } from "@/lib/auto";
+import { autoExplain, isCrowd } from "@/lib/auto";
 import { explorerAccount, explorerTx, siteUrl } from "@/lib/config";
 import { ago, cents, curveOf, questionOf, shares, shortAddr, usd } from "@/lib/market";
 import { accrue, costToMove, lEffective, poolValue, reservesFromPrice, type CurveState, type Side } from "@/lib/pm-math";
@@ -349,15 +349,39 @@ function Share({ m }: { m: MarketDetail }) {
   );
 }
 
+/** Live count for a market that settles on its own traders. */
+function CrowdMeter({ m, target }: { m: MarketDetail; target: number }) {
+  const n = m.crowd ?? 0;
+  const pct = Math.min(100, (n / target) * 100);
+  const done = n >= target;
+  return (
+    <div className="mb-5 rounded-2xl border border-ink/15 bg-card p-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="kicker">{m.resolved ? "Final count" : "Traders so far"}</p>
+        <p className="num text-[13px] text-ink-3">{done ? "Target reached" : `${target - n} more for YES`}</p>
+      </div>
+      <p className="num mt-1 font-serif text-[40px] leading-none">
+        <span className={done ? "text-yes" : ""}>{n}</span>
+        <span className="text-ink-3"> / {target}</span>
+      </p>
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-paper-2" role="progressbar" aria-valuemin={0} aria-valuemax={target} aria-valuenow={n}>
+        <div className={cx("h-full rounded-full", done ? "bg-yes" : "bg-ink")} style={{ width: `${pct}%` }} />
+      </div>
+      <p className="mt-2 text-[12px] text-ink-3">Different wallets that bought $1 or more here. Team wallets don&apos;t count.</p>
+    </div>
+  );
+}
+
 function Rules({ m }: { m: MarketDetail }) {
   return (
     <div className="grid gap-6 sm:grid-cols-[1fr_220px]">
       <div>
         {m.meta?.auto ? (
-          <p className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-mark px-3 py-1 text-[12px] font-semibold text-ink">
-            <span aria-hidden>⚡</span> Resolves itself at close
+          <p className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-mark px-3 py-1 text-[12px] font-semibold text-[#16140F]">
+            <span aria-hidden>⚡</span> {isCrowd(m.meta.auto) ? "Settles on itself" : "Resolves itself at close"}
           </p>
         ) : null}
+        {isCrowd(m.meta?.auto) ? <CrowdMeter m={m} target={m.meta.auto.target} /> : null}
         <p className="kicker">Resolves YES if</p>
         <p className="mt-2 font-serif text-[22px] leading-snug">{m.meta?.rules ?? "This market was created outside Hunch and carries no published rules. Its creator decides the outcome."}</p>
         {m.meta?.source ? (

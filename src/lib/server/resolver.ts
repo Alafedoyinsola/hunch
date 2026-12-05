@@ -1,7 +1,7 @@
 import { Keypair, PublicKey } from "@solana/web3.js";
-import { autoOutcome, type AutoAsset, type AutoRule } from "../auto";
+import { autoOutcome, countCrowd, isCrowd, type AutoAsset, type AutoRule } from "../auto";
 import { buildResolveTx } from "../tx";
-import { connection, getMarketView, listMarkets, touch } from "./chain";
+import { TEAM_WALLETS, allTrades, connection, getMarketView, listMarkets, touch } from "./chain";
 
 /**
  * Hunch's resolver: the on-chain authority of auto-resolving markets.
@@ -67,6 +67,7 @@ export async function closingPrice(asset: AutoAsset, ts: number): Promise<{ pric
 export interface ResolveReport {
   id: string;
   side?: "yes" | "no";
+  /** The closing price, or the trader count for crowd markets. */
   price?: number;
   via?: string;
   signature?: string;
@@ -76,7 +77,16 @@ export interface ResolveReport {
 async function resolveOne(id: string, rule: AutoRule, endTs: number, key: Keypair): Promise<ResolveReport> {
   const view = await getMarketView(id);
   if (!view || view.resolved) return { id, error: "already resolved" };
-  const { price, via } = await closingPrice(rule.asset, endTs);
+  let price: number;
+  let via: string;
+  if (isCrowd(rule)) {
+    // Settles on itself: count this market's own traders, from chain.
+    touch(view.pda);
+    price = countCrowd(await allTrades(view), { endTs, exclude: new Set([...TEAM_WALLETS, key.publicKey.toBase58()]) });
+    via = "chain";
+  } else {
+    ({ price, via } = await closingPrice(rule.asset, endTs));
+  }
   const side = autoOutcome(rule, price);
   const conn = connection();
   const tx = await buildResolveTx(conn, view, key.publicKey, side, `hunch:auto:${rule.asset}=${price}@${via}`);

@@ -79,12 +79,13 @@ export function LeadersScreen() {
       ) : null}
 
       <div className="mt-6 overflow-x-auto">
-        <table className="w-full min-w-[640px] border-collapse text-left text-[14px]">
+        <table className="w-full min-w-[700px] border-collapse text-left text-[14px]">
           <thead>
             <tr className="border-b border-ink text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">
               <th className="w-12 py-3">#</th>
               <th className="py-3">Trader</th>
               <th className="py-3 text-right">Profit</th>
+              <th className="py-3 text-right" title="Proof of Foresight: how underpriced the sides they bought were, over resolved buys">Edge</th>
               <th className="py-3 text-right">Volume</th>
               <th className="py-3 text-right">Trades</th>
               <th className="py-3 text-right">Markets</th>
@@ -95,7 +96,7 @@ export function LeadersScreen() {
             {isLoading
               ? Array.from({ length: 5 }, (_, i) => (
                   <tr key={i} className="border-b border-rule">
-                    <td colSpan={7} className="py-3">
+                    <td colSpan={8} className="py-3">
                       <div className="skeleton h-5 w-full rounded" />
                     </td>
                   </tr>
@@ -125,6 +126,12 @@ export function LeadersScreen() {
                       {l.pnl > 0 ? "+" : l.pnl < 0 ? "−" : ""}
                       {usd(Math.abs(l.pnl))}
                     </td>
+                    <td
+                      className={cx("num py-3 text-right", !l.foresight?.scored ? "text-ink-3" : l.foresight.edge >= 3 ? "text-yes" : l.foresight.edge <= -3 ? "text-no" : "")}
+                      title={l.foresight ? `${l.foresight.label} · ${l.foresight.n} resolved buys · Brier ${l.foresight.brier.toFixed(3)}` : undefined}
+                    >
+                      {l.foresight?.n ? `${l.foresight.edge > 0 ? "+" : l.foresight.edge < 0 ? "−" : ""}${Math.abs(l.foresight.edge).toFixed(0)}` : "—"}
+                    </td>
                     <td className="num py-3 text-right">{usd(l.volume, { compact: true })}</td>
                     <td className="num py-3 text-right">{l.trades}</td>
                     <td className="num py-3 text-right">{l.markets}</td>
@@ -137,7 +144,7 @@ export function LeadersScreen() {
           <p className="py-10 text-center text-ink-2">{error ? "Couldn't reach Solana. Try again in a moment." : "No trades yet. Be the first on the board."}</p>
         ) : null}
       </div>
-      <p className="mt-4 text-[12px] text-ink-3">Profit includes the 2% trading fee and marks open positions at today&apos;s odds, so it moves as markets move. Creators (wallets that made markets) and the Hunch team&apos;s own wallets are listed but don&apos;t win badges. Updates every 20 seconds.</p>
+      <p className="mt-4 text-[12px] text-ink-3">Profit includes the 2% trading fee and marks open positions at today&apos;s odds, so it moves as markets move. Creators (wallets that made markets) and the Hunch team&apos;s own wallets are listed but don&apos;t win badges. Edge is Proof of Foresight: how many points underpriced the sides they bought turned out to be, over buys in resolved markets (grey until 3). Updates every 20 seconds.</p>
     </div>
   );
 }

@@ -16,7 +16,7 @@ import { useNow } from "@/lib/client/use-now";
 import { useHunchWallet } from "@/lib/client/wallet";
 import { DURATIONS, durationSecs } from "@/lib/durations";
 import { type MarketSummary } from "@/lib/market";
-import { AUTO_ASSETS, autoExplain, autoProblem, autoQuestion, autoRules, type AutoAsset, type AutoOp, type AutoRule } from "@/lib/auto";
+import { AUTO_ASSETS, CROWD_MAX, CROWD_MIN, autoExplain, autoProblem, autoQuestion, autoRules, type AutoAsset, type AutoOp, type AutoRule } from "@/lib/auto";
 import { CATEGORIES, LIMITS, bytesLeft, type Category } from "@/lib/meta";
 import { costToMove, lEffective, lZeroForDeposit, reservesFromPrice, type CurveState } from "@/lib/pm-math";
 import { BlinkPreview } from "./blink-preview";
@@ -61,8 +61,10 @@ export function CreateForm({ initialQuestion = "" }: { initialQuestion?: string 
   const [customLiq, setCustomLiq] = useState(false);
   const [tab, setTab] = useState<"blink" | "card">("blink");
   const [touched, setTouched] = useState(false);
-  // Auto-resolve: a price rule Hunch's resolver settles at close.
-  const [mode, setMode] = useState<"rules" | "auto">("rules");
+  // Auto-resolve: a price rule, or a crowd rule (the market settles on its own
+  // trader count). Hunch's resolver settles both at close.
+  const [mode, setMode] = useState<"rules" | "auto" | "crowd">("rules");
+  const [crowdTarget, setCrowdTarget] = useState("10");
   const [asset, setAsset] = useState<AutoAsset>("SOL");
   const [op, setOp] = useState<AutoOp>(">=");
   const [target, setTarget] = useState("");
@@ -70,15 +72,18 @@ export function CreateForm({ initialQuestion = "" }: { initialQuestion?: string 
 
   const secs = custom && closeAt && now ? Math.max(600, Math.floor(closeAt - now)) : (durationSecs(duration) ?? 7 * 86400);
   const p = odds / 100;
-  const isAuto = mode === "auto";
-  const rule: AutoRule = useMemo(() => ({ asset, op, target: Number(target) }), [asset, op, target]);
+  const isAuto = mode !== "rules";
+  const rule: AutoRule = useMemo(
+    () => (mode === "crowd" ? { asset: "TRADERS", op: ">=", target: Number(crowdTarget) } : { asset, op, target: Number(target) }),
+    [mode, crowdTarget, asset, op, target],
+  );
   const ruleProblem = isAuto ? autoProblem(rule) : null;
   const closeTs = now ? (custom && closeAt ? closeAt : now + secs) : 0;
   const closeLabel = closeTs ? new Date(closeTs * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }) + " UTC" : "";
   const q = isAuto ? (ruleProblem ? "" : autoQuestion(rule, closeLabel)) : question.trim().replace(/\s+/g, " ");
   const rulesText = isAuto ? (ruleProblem ? "" : autoRules(rule)) : rules.trim();
   const sourceText = isAuto ? "" : source.trim();
-  const cat: Category = isAuto ? "Crypto" : category;
+  const cat: Category = mode === "crowd" ? "Internet" : isAuto ? "Crypto" : category;
 
   // The pool your deposit will create, exactly as the program seeds it.
   const state: CurveState | null = useMemo(() => {
@@ -189,7 +194,7 @@ export function CreateForm({ initialQuestion = "" }: { initialQuestion?: string 
           <Section n="01" title="The question" hint="Yes or no, with a clear deadline. This is the headline.">
             {isAuto ? (
               <p className="border-b-2 border-ink pb-3 font-serif text-[32px] leading-[1.1] tracking-[-0.01em] sm:text-[38px]">
-                {q || <span className="text-ink-3/45">Set a price rule below and the question writes itself.</span>}
+                {q || <span className="text-ink-3/45">{mode === "crowd" ? "Set a trader target below and the question writes itself." : "Set a price rule below and the question writes itself."}</span>}
               </p>
             ) : (
             <div className="relative">
@@ -246,11 +251,12 @@ export function CreateForm({ initialQuestion = "" }: { initialQuestion?: string 
           </Section>
 
           <Section n="02" title="How it resolves" hint="Traders price your rules, not your intentions. Be specific.">
-            <div className="mb-3 grid grid-cols-2 gap-1 rounded-full border border-ink/15 bg-card p-1" role="radiogroup" aria-label="Resolution">
+            <div className="mb-3 grid grid-cols-3 gap-1 rounded-full border border-ink/15 bg-card p-1" role="radiogroup" aria-label="Resolution">
               {(
                 [
                   ["rules", "Write the rules"],
-                  ["auto", "Auto-resolve on price"],
+                  ["auto", "Price"],
+                  ["crowd", "Settles on itself"],
                 ] as const
               ).map(([k, label]) => (
                 <button
@@ -265,7 +271,9 @@ export function CreateForm({ initialQuestion = "" }: { initialQuestion?: string 
                 </button>
               ))}
             </div>
-            {isAuto ? (
+            {mode === "crowd" ? (
+              <CrowdRuleFields target={crowdTarget} setTarget={setCrowdTarget} rule={ruleProblem ? null : rule} />
+            ) : isAuto ? (
               <AutoRuleFields asset={asset} setAsset={setAsset} op={op} setOp={setOp} target={target} setTarget={setTarget} spot={spot} rule={ruleProblem ? null : rule} />
             ) : (
             <>
@@ -556,6 +564,43 @@ function useSpot(asset: AutoAsset | null): number | null {
     };
   }, [asset]);
   return spot && spot.asset === asset ? spot.price : null;
+}
+
+function CrowdRuleFields(props: { target: string; setTarget: (t: string) => void; rule: AutoRule | null }) {
+  const { target, setTarget, rule } = props;
+  const pill = (on: boolean) => cx("h-10 rounded-full border px-4 text-[14px] font-semibold transition-colors", on ? "border-ink bg-ink text-paper" : "border-ink/20 hover:border-ink");
+  return (
+    <div className="rounded-2xl border border-ink/15 bg-card p-4">
+      <p className="text-[14px] leading-relaxed">
+        A market about itself. Traders bet on whether <b>this market</b> will draw enough different people before it closes. YES holders win by bringing friends; NO holders are betting the hype fizzles.
+      </p>
+      <p className="kicker mt-4">YES if it reaches</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {["5", "10", "25", "50"].map((n) => (
+          <button key={n} type="button" onClick={() => setTarget(n)} className={pill(target === n)}>
+            {n}
+          </button>
+        ))}
+        <label className="flex h-10 items-center rounded-full border border-ink/20 pl-4 pr-3 text-[14px] focus-within:border-ink">
+          <input
+            type="number"
+            min={CROWD_MIN}
+            max={CROWD_MAX}
+            step={1}
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+            aria-label="Traders needed for YES"
+            className="num w-16 bg-transparent font-semibold outline-none"
+          />
+          <span className="text-ink-3">traders</span>
+        </label>
+      </div>
+      <p className="mt-4 text-[13px] leading-relaxed text-ink-2">{rule ? autoExplain(rule) : `Pick a target between ${CROWD_MIN} and ${CROWD_MAX} traders.`}</p>
+      <p className="mt-2 text-[12px] leading-relaxed text-ink-3">
+        Hunch&apos;s resolver becomes the market&apos;s on-chain authority so it can count and settle it for you. That means the creator&apos;s half of the trading fee goes to the resolver, and you pay the market&apos;s rent (about 0.028 SOL) to it up front.
+      </p>
+    </div>
+  );
 }
 
 function AutoRuleFields(props: {

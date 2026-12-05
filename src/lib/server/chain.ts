@@ -21,6 +21,8 @@ import { deriveMarketPda, decodeName, type MarketAccount } from "@pm-amm/sdk";
 import { i80f48ToNumber } from "@pm-amm/sdk/math";
 import { MEMO_PREFIX, PROGRAM_ID, REGISTRY, TAPE, USDC_MINT, serverRpcUrl } from "../config";
 import { decodeMeta, type HunchMeta } from "../meta";
+import { countCrowd, isCrowd } from "../auto";
+import { foresightOf, type Call, type Foresight } from "../foresight";
 import { priceOf, statusOf, type MarketSummary, type MarketView } from "../market";
 import { priceAt, replayPrices, resample, type PricePoint, type Trade, type TradeKind } from "../history";
 import { COMMENT_MAX, COMMENT_PREFIX, NAMES_TAG, cleanComment, commentTag, readClient } from "../tx";
@@ -278,6 +280,30 @@ async function activity(view: MarketView): Promise<Trade[]> {
   });
 }
 
+/**
+ * Every trade of a market, paging through all of its signatures (activity()
+ * stops at the latest 200). Used to settle crowd markets exactly.
+ */
+export async function allTrades(view: MarketView, maxSigs = 5000): Promise<Trade[]> {
+  const pda = new PublicKey(view.pda);
+  const sigs: ConfirmedSignatureInfo[] = [];
+  let before: string | undefined;
+  while (sigs.length < maxSigs) {
+    const page = await connection().getSignaturesForAddress(pda, { limit: 1000, before }, "confirmed");
+    sigs.push(...page.filter((s) => !s.err));
+    if (page.length < 1000) break;
+    before = page[page.length - 1].signature;
+  }
+  const txs = await parsedTxs(sigs.map((s) => s.signature), 60_000);
+  if (txs.some((t) => t == null)) throw new Error("Couldn't read every trade yet; will retry.");
+  const out: Trade[] = [];
+  txs.forEach((tx, i) => {
+    const t = tx && tradeOf(tx, sigs[i].signature, view);
+    if (t) out.push(t);
+  });
+  return out;
+}
+
 function historyOf(view: MarketView, trades: Trade[]): PricePoint[] {
   return replayPrices(trades, view, { price: view.price, now: Date.now() / 1000 });
 }
@@ -291,6 +317,7 @@ function summarize(view: MarketView, trades: Trade[]): MarketSummary {
     volume: swaps.reduce((s, t) => s + t.usdc, 0),
     trades: swaps.length,
     traders: new Set(swaps.map((t) => t.trader)).size,
+    crowd: isCrowd(view.meta?.auto) ? countCrowd(trades, { endTs: view.endTs, exclude: TEAM_WALLETS }) : undefined,
     price24h: priceAt(history, now - 86400),
     spark: resample(history, 32, view.startTs, Math.max(view.startTs + 1, Math.min(now, view.endTs))),
   };
@@ -492,10 +519,38 @@ export interface Leader {
   creator: boolean;
   /** The Hunch team's own builder and test wallets: listed, never badged. */
   team: boolean;
+  /** Proof of Foresight over resolved buys (markets they created excluded). */
+  foresight: Foresight;
+}
+
+/** A buy whose side won: the trade behind a "Called it" card. */
+export interface CalledIt {
+  sig: string;
+  ts: number;
+  marketId: string;
+  question: string;
+  trader: string;
+  side: "yes" | "no";
+  /** Price paid per share, 0..1. */
+  price: number;
+  /** Raw USDC paid, and raw shares bought (each pays $1). */
+  usdc: number;
+  shares: number;
+  /** Market odds of that side when the buy landed are `price`; resolution time if known. */
+  resolvedSide: "yes" | "no";
+}
+
+/** Each buy in a resolved market, as a forecast: price paid for the side, and whether it won. */
+function callsIn(m: MarketView, trades: Trade[]): (Call & { t: Trade })[] {
+  if (!m.resolved || (m.winningSide !== 1 && m.winningSide !== 2)) return [];
+  const winner = m.winningSide === 1 ? "yes" : "no";
+  return trades
+    .filter((t) => t.kind === "buy" && t.side && t.shares > 0 && t.trader !== m.authority)
+    .map((t) => ({ price: t.usdc / t.shares, won: t.side === winner, t }));
 }
 
 /** Builder and test wallets. HUNCH_TEAM_WALLETS (comma-separated) adds more. */
-const TEAM_WALLETS = new Set([
+export const TEAM_WALLETS: ReadonlySet<string> = new Set([
   "7ZwBtNvZdT4FzzXWc1ZCyx91xdK8szrWWj9E4wqod6FH",
   "2KS4uTeW6cRU2ybNHhRR4j3JbxcnPFQ2EE54jFxwDH9T",
   "BqLHJAytLZKitvfArgyncGnDDUJfR1N2aPxobifiHnqY",
@@ -514,8 +569,10 @@ export async function leaderboard(): Promise<Leader[]> {
     const markets = await listMarkets({ keepClosedFor: 365 * 86400 });
     const creators = new Set(markets.map((m) => m.authority));
     const all = await mapLimit(markets, 4, async (m) => ({ m, trades: await activity(m).catch(() => [] as Trade[]) }));
-    const by = new Map<string, Leader & { seen: Set<string> }>();
+    const by = new Map<string, Omit<Leader, "foresight"> & { seen: Set<string> }>();
+    const calls = new Map<string, Call[]>();
     for (const { m, trades } of all) {
+      for (const c of callsIn(m, trades)) calls.set(c.t.trader, [...(calls.get(c.t.trader) ?? []), c]);
       const pos = new Map<string, { cash: number; yes: number; no: number }>();
       for (const t of trades) {
         if (!t.side || (t.kind !== "buy" && t.kind !== "sell" && t.kind !== "claim")) continue;
@@ -541,7 +598,7 @@ export async function leaderboard(): Promise<Leader[]> {
     }
     return [...by.values()]
       .filter((l) => l.trades > 0)
-      .map(({ seen, ...l }) => ({ ...l, markets: seen.size, pnl: Math.round(l.pnl) }))
+      .map(({ seen, ...l }) => ({ ...l, markets: seen.size, pnl: Math.round(l.pnl), foresight: foresightOf(calls.get(l.trader) ?? []) }))
       .sort((a, b) => b.pnl - a.pnl || b.volume - a.volume);
   });
 }
@@ -637,6 +694,8 @@ export interface Profile {
   trades: (Trade & { marketId: string; question: string })[];
   comments: (Comment & { marketId: string; question: string })[];
   positions: Position[];
+  /** Winning buys, newest first: each one a shareable "Called it" card. */
+  called: CalledIt[];
 }
 
 /** Badge winners among traders (creators and team excluded), same rules as /leaders. */
@@ -678,6 +737,45 @@ export async function getProfile(owner: PublicKey): Promise<Profile> {
         .flatMap(({ m, comments }) => comments.filter((c) => c.author === address).map((c) => ({ ...c, marketId: m.id, question: q(m) })))
         .sort((a, b) => b.ts - a.ts),
       positions: portfolio?.positions ?? [],
+      called: acts
+        .flatMap(({ m, trades }) => callsIn(m, trades).filter((c) => c.won && c.t.trader === address).map((c) => calledOf(m, c.t)))
+        .sort((a, b) => b.ts - a.ts),
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// Called it
+// ---------------------------------------------------------------------------
+
+function calledOf(m: MarketView, t: Trade): CalledIt {
+  return {
+    sig: t.sig,
+    ts: t.ts,
+    marketId: m.id,
+    question: m.meta?.question ?? m.name,
+    trader: t.trader,
+    side: t.side!,
+    price: t.usdc / t.shares,
+    usdc: t.usdc,
+    shares: t.shares,
+    resolvedSide: m.winningSide === 1 ? "yes" : "no",
+  };
+}
+
+/**
+ * One winning buy, read straight from its transaction: the market must be
+ * resolved, the transaction must be a buy on that market, and its side must
+ * have won. Anything else is null, so a "Called it" card can't be faked.
+ */
+export async function getCalledIt(marketId: string, sig: string): Promise<CalledIt | null> {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(sig)) return null;
+  const view = await getMarketView(marketId);
+  if (!view || !view.resolved || (view.winningSide !== 1 && view.winningSide !== 2)) return null;
+  const [tx] = await parsedTxs([sig], 8_000);
+  if (!tx || pmAccount(tx, 1) !== view.pda) return null;
+  const t = tradeOf(tx, sig, view);
+  if (!t || t.kind !== "buy" || !t.side || !(t.shares > 0)) return null;
+  if (t.side !== (view.winningSide === 1 ? "yes" : "no")) return null;
+  return calledOf(view, t);
 }
