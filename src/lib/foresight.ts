@@ -5,7 +5,7 @@
  * "this is worth at least p". When the side wins it pays $1, so the buy's
  * edge is (outcome − p). Averaged over every resolved buy:
  *
- *   edge         mean(outcome − price), in points: + means you bought underpriced sides
+ *   edge         mean(outcome − price paid incl. fees), in points: + means you bought underpriced sides
  *   hit rate     share of buys whose side won
  *   Brier score  mean((price − outcome)²): 0 is perfect, 0.25 is a coin flip
  *   calibration  hit rate vs average price, for longshots / toss-ups / favorites
@@ -58,11 +58,14 @@ export function foresightLabel(edge: number, n: number): string {
 }
 
 export function foresightOf(calls: readonly Call[]): Foresight {
-  const xs = calls.filter((c) => Number.isFinite(c.price)).map((c) => ({ price: Math.min(1, Math.max(0, c.price)), won: c.won }));
+  const valid = calls.filter((c) => Number.isFinite(c.price) && c.price >= 0);
+  // Edge uses what was really paid per share (fees included, so it can top $1);
+  // Brier and calibration treat the price as a probability, so it's capped at 1.
+  const xs = valid.map((c) => ({ price: Math.min(1, c.price), won: c.won }));
   const n = xs.length;
   const hits = xs.filter((c) => c.won).length;
   const o = (c: Call) => (c.won ? 1 : 0);
-  const edge = n ? (xs.reduce((s, c) => s + (o(c) - c.price), 0) / n) * 100 : 0;
+  const edge = n ? (valid.reduce((s, c) => s + (o(c) - c.price), 0) / n) * 100 : 0;
   const brier = n ? xs.reduce((s, c) => s + (c.price - o(c)) ** 2, 0) / n : 0;
   const buckets = BUCKETS.map(([label, lo, hi]) => {
     const b = xs.filter((c) => c.price >= lo && c.price < hi);

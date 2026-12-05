@@ -17,7 +17,7 @@ async function load(id: string, sig: string): Promise<{ c: CalledIt; who: string
   return { c, who: name ? `@${name}` : shortAddr(c.trader) };
 }
 
-const cents = (p: number) => Math.max(1, Math.round(p * 100));
+const cents = (p: number) => Math.min(99, Math.max(1, Math.round(p * 100)));
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id, sig } = await params;

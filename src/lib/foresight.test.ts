@@ -29,3 +29,11 @@ describe("foresight", () => {
     expect(f.label).toBe("Behind the market");
   });
 });
+
+describe("foresight edge counts fees", () => {
+  it("a winning buy above $1 a share has slightly negative edge", () => {
+    const f = foresightOf([{ price: 1.02, won: true }]);
+    expect(f.edge).toBeCloseTo(-2, 5);
+    expect(f.brier).toBe(0);
+  });
+});

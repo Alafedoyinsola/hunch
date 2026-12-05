@@ -8,7 +8,7 @@ export async function calledItImage(c: CalledIt, who: string): Promise<ImageResp
   const W = 1200;
   const H = 630;
   const pad = 60;
-  const cents = Math.max(1, Math.round(c.price * 100));
+  const cents = Math.min(99, Math.max(1, Math.round(c.price * 100)));
   const color = c.side === "yes" ? C.yes : C.no;
   const day = new Date(c.ts * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   const mult = c.price > 0 ? 1 / c.price : 0;

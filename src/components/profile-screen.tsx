@@ -295,11 +295,11 @@ function ForesightPanel({ f, mine }: { f: Foresight; mine: boolean }) {
 function CalledRow({ c, who, mine }: { c: CalledIt; who: string; mine: boolean }) {
   const href = `/called/${c.marketId}/${c.sig}`;
   const url = `${siteUrl()}${href}`;
-  const text = `${mine ? "I" : who} called it: bought ${c.side.toUpperCase()} at ${Math.max(1, Math.round(c.price * 100))}¢ on "${c.question}", and it happened. Verified on Solana 👇`;
+  const text = `${mine ? "I" : who} called it: bought ${c.side.toUpperCase()} at ${Math.min(99, Math.max(1, Math.round(c.price * 100)))}¢ on "${c.question}", and it happened. Verified on Solana 👇`;
   return (
     <li className="flex flex-wrap items-center gap-3 py-3 text-[14px]">
       <span className={cx("num w-36 shrink-0 font-semibold", c.side === "yes" ? "text-yes" : "text-no")}>
-        {c.side.toUpperCase()} at {Math.max(1, Math.round(c.price * 100))}¢ ✓
+        {c.side.toUpperCase()} at {Math.min(99, Math.max(1, Math.round(c.price * 100)))}¢ ✓
       </span>
       <Link href={href} className="min-w-0 flex-1 truncate font-serif text-[17px] hover:underline">
         {c.question}

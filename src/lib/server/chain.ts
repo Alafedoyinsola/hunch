@@ -738,7 +738,7 @@ export async function getProfile(owner: PublicKey): Promise<Profile> {
         .sort((a, b) => b.ts - a.ts),
       positions: portfolio?.positions ?? [],
       called: acts
-        .flatMap(({ m, trades }) => callsIn(m, trades).filter((c) => c.won && c.t.trader === address).map((c) => calledOf(m, c.t)))
+        .flatMap(({ m, trades }) => callsIn(m, trades).filter((c) => c.won && c.t.trader === address && paidOff(c.t)).map((c) => calledOf(m, c.t)))
         .sort((a, b) => b.ts - a.ts),
     };
   });
@@ -747,6 +747,11 @@ export async function getProfile(owner: PublicKey): Promise<Profile> {
 // ---------------------------------------------------------------------------
 // Called it
 // ---------------------------------------------------------------------------
+
+/** A winning buy only counts as a call if it paid back more than it cost (fees included). */
+function paidOff(t: Trade): boolean {
+  return t.shares > t.usdc;
+}
 
 function calledOf(m: MarketView, t: Trade): CalledIt {
   return {
@@ -776,6 +781,6 @@ export async function getCalledIt(marketId: string, sig: string): Promise<Called
   if (!tx || pmAccount(tx, 1) !== view.pda) return null;
   const t = tradeOf(tx, sig, view);
   if (!t || t.kind !== "buy" || !t.side || !(t.shares > 0)) return null;
-  if (t.side !== (view.winningSide === 1 ? "yes" : "no")) return null;
+  if (t.side !== (view.winningSide === 1 ? "yes" : "no") || !paidOff(t)) return null;
   return calledOf(view, t);
 }
