@@ -32,8 +32,8 @@ export function LeadersScreen() {
   const myRank = me ? leaders.findIndex((l) => l.trader === me) : -1;
 
   const badgeOf = new Map<string, Badge[]>();
-  // Badges go to traders, not market makers trading their own books.
-  const players = leaders.filter((l) => !l.creator);
+  // Badges go to outside traders: not market makers trading their own books, not the team.
+  const players = leaders.filter((l) => !l.creator && !l.team);
   for (const b of BADGES) {
     const w = b.pick(players);
     if (w) badgeOf.set(w.trader, [...(badgeOf.get(w.trader) ?? []), b]);
@@ -105,7 +105,11 @@ export function LeadersScreen() {
                     <td className="num py-3 font-semibold text-ink-3">{i < 3 ? ["🥇", "🥈", "🥉"][i] : i + 1}</td>
                     <td className="py-3">
                       <TraderName addr={l.trader} you={l.trader === me} className="font-semibold" />
-                      {l.creator ? (
+                      {l.team ? (
+                        <span title="The Hunch team's own wallet; not eligible for badges" className="ml-2 rounded-full border border-rule px-2 py-0.5 text-[10px] font-semibold uppercase text-ink-3">
+                          Team
+                        </span>
+                      ) : l.creator ? (
                         <span title="Created markets on Hunch; not eligible for badges" className="ml-2 rounded-full border border-rule px-2 py-0.5 text-[10px] font-semibold uppercase text-ink-3">
                           Creator
                         </span>
@@ -133,7 +137,7 @@ export function LeadersScreen() {
           <p className="py-10 text-center text-ink-2">{error ? "Couldn't reach Solana. Try again in a moment." : "No trades yet. Be the first on the board."}</p>
         ) : null}
       </div>
-      <p className="mt-4 text-[12px] text-ink-3">Profit includes the 2% trading fee and marks open positions at today&apos;s odds, so it moves as markets move. Creators (wallets that made markets) are listed but don&apos;t win badges. Updates every 20 seconds.</p>
+      <p className="mt-4 text-[12px] text-ink-3">Profit includes the 2% trading fee and marks open positions at today&apos;s odds, so it moves as markets move. Creators (wallets that made markets) and the Hunch team&apos;s own wallets are listed but don&apos;t win badges. Updates every 20 seconds.</p>
     </div>
   );
 }

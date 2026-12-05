@@ -68,7 +68,7 @@ export function ProfileScreen({ address }: { address: string }) {
             {mine && editing ? <UsernameEditor current={username} me={address} onDone={() => setEditing(false)} /> : null}
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {p?.rank ? <span className="rounded-full bg-paper px-2.5 py-0.5 text-[12px] font-bold text-ink">#{p.rank} of {p.ranked}</span> : null}
-              {s?.creator ? <span className="rounded-full border border-paper/25 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-paper/75">Creator</span> : null}
+              {s?.team ? <span className="rounded-full border border-paper/25 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-paper/75">Team</span> : s?.creator ? <span className="rounded-full border border-paper/25 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-paper/75">Creator</span> : null}
               {p?.badges.map((b) => (
                 <span key={b} title={BADGE[b].hint} className="rounded-full bg-paper/10 px-2.5 py-0.5 text-[12px] font-semibold">
                   {BADGE[b].icon} {b}

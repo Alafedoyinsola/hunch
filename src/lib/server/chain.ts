@@ -490,7 +490,19 @@ export interface Leader {
   lastTs: number;
   /** Created at least one Hunch market (trades on their own markets). */
   creator: boolean;
+  /** The Hunch team's own builder and test wallets: listed, never badged. */
+  team: boolean;
 }
+
+/** Builder and test wallets. HUNCH_TEAM_WALLETS (comma-separated) adds more. */
+const TEAM_WALLETS = new Set([
+  "7ZwBtNvZdT4FzzXWc1ZCyx91xdK8szrWWj9E4wqod6FH",
+  "2KS4uTeW6cRU2ybNHhRR4j3JbxcnPFQ2EE54jFxwDH9T",
+  "BqLHJAytLZKitvfArgyncGnDDUJfR1N2aPxobifiHnqY",
+  "5GQgs1g4pLfpknLffnQKSm7DtbZz4race41YspSqL1uR",
+  "7DYeXniKtbUmYY3AmmTSvzysSrEfaWxAjias45NFJ18p",
+  ...(process.env.HUNCH_TEAM_WALLETS ?? "").split(",").map((w) => w.trim()).filter(Boolean),
+]);
 
 /**
  * Every trader's P&L, replayed from each market's on-chain trades. Cash in and
@@ -512,7 +524,7 @@ export async function leaderboard(): Promise<Leader[]> {
         p.cash += t.kind === "buy" ? -t.usdc : t.usdc;
         p[t.side] += dir * t.shares;
         pos.set(t.trader, p);
-        const l = by.get(t.trader) ?? { trader: t.trader, pnl: 0, volume: 0, trades: 0, markets: 0, contrarian: 0, lastTs: 0, creator: creators.has(t.trader), seen: new Set<string>() };
+        const l = by.get(t.trader) ?? { trader: t.trader, pnl: 0, volume: 0, trades: 0, markets: 0, contrarian: 0, lastTs: 0, creator: creators.has(t.trader), team: TEAM_WALLETS.has(t.trader), seen: new Set<string>() };
         if (t.kind !== "claim") {
           l.volume += t.usdc;
           l.trades += 1;
@@ -627,9 +639,9 @@ export interface Profile {
   positions: Position[];
 }
 
-/** Badge winners among traders (creators excluded), same rules as /leaders. */
+/** Badge winners among traders (creators and team excluded), same rules as /leaders. */
 export function badgeWinners(leaders: Leader[]): Record<BadgeName, string | undefined> {
-  const players = leaders.filter((l) => !l.creator);
+  const players = leaders.filter((l) => !l.creator && !l.team);
   const top = (xs: Leader[], by: (l: Leader) => number) => [...xs].sort((a, b) => by(b) - by(a))[0]?.trader;
   return {
     Sharp: players.find((l) => l.pnl > 0)?.trader,
