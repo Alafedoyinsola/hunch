@@ -85,3 +85,12 @@ export function marketBlink(m: MarketView & { volume?: number }): ActionGetRespo
     },
   };
 }
+
+/** A dare from ?duel=yes|no&by=AbCd…WxYz, validated so links can't inject text. */
+export function duelFrom(params: URLSearchParams | Record<string, string | string[] | undefined>): { side: "yes" | "no"; by: string } | null {
+  const get = (k: string) => (params instanceof URLSearchParams ? params.get(k) : [params[k]].flat()[0]) ?? null;
+  const side = get("duel");
+  if (side !== "yes" && side !== "no") return null;
+  const by = get("by");
+  return { side, by: by && /^[1-9A-HJ-NP-Za-km-z]{2,8}…[1-9A-HJ-NP-Za-km-z]{2,8}$/.test(by) ? by : "A friend" };
+}

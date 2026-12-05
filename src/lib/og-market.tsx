@@ -3,7 +3,12 @@ import { C, Masthead, Rule, headlineSize, ogFonts, sparkPath } from "./og";
 import { questionOf, timeLeft, usd, type MarketSummary } from "./market";
 
 /** The market card image: Blink icon (square 800²) or link preview (wide 1200×630). */
-export async function marketCardImage(m: Partial<MarketSummary>, wide: boolean, cache: string): Promise<ImageResponse> {
+export interface DuelTag {
+  side: "yes" | "no";
+  by: string;
+}
+
+export async function marketCardImage(m: Partial<MarketSummary>, wide: boolean, cache: string, duel?: DuelTag | null): Promise<ImageResponse> {
   const W = wide ? 1200 : 800;
   const H = wide ? 630 : 800;
   const pad = wide ? 64 : 56;
@@ -15,7 +20,7 @@ export async function marketCardImage(m: Partial<MarketSummary>, wide: boolean, 
   const color = resolved ? (lead === "YES" ? C.yes : C.no) : yes >= 0.5 ? C.yes : C.no;
   const spark = m.spark && m.spark.length > 1 ? m.spark : [m.initialPriceBps ? m.initialPriceBps / 10_000 : 0.5, yes];
   const sparkW = wide ? 420 : W - pad * 2;
-  const sparkH = wide ? 150 : 120;
+  const sparkH = wide ? (duel ? 110 : 150) : duel ? 90 : 120;
   const footer = [m.volume ? `${usd(m.volume, { compact: true })} traded` : null, m.traders ? `${m.traders} traders` : null, resolved ? "resolved" : timeLeft(m.endTs ?? 0)]
     .filter(Boolean)
     .join("  ·  ");
@@ -29,7 +34,7 @@ export async function marketCardImage(m: Partial<MarketSummary>, wide: boolean, 
         </div>
       ) : (
         <div style={{ display: "flex", alignItems: "baseline", gap: 14 }}>
-          <span style={{ fontFamily: "Serif", fontSize: wide ? 170 : 160, color, lineHeight: 0.9, letterSpacing: -4 }}>{big}%</span>
+          <span style={{ fontFamily: "Serif", fontSize: wide ? (duel ? 128 : 170) : duel ? 130 : 160, color, lineHeight: 0.9, letterSpacing: -4 }}>{big}%</span>
           <span style={{ fontFamily: "Serif", fontStyle: "italic", fontSize: 40, color: C.ink2 }}>chance of yes</span>
         </div>
       )}
@@ -54,6 +59,17 @@ export async function marketCardImage(m: Partial<MarketSummary>, wide: boolean, 
   return new ImageResponse(
     (
       <div style={{ width: W, height: H, display: "flex", flexDirection: "column", background: C.paper, padding: pad, fontFamily: "Sans", color: C.ink }}>
+        {duel ? (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: C.ink, color: C.paper, margin: `-${pad}px -${pad}px ${wide ? 28 : 32}px`, padding: `${wide ? 22 : 26}px ${pad}px` }}>
+            <span style={{ display: "flex", alignItems: "baseline", gap: 14, fontFamily: "Serif", fontSize: wide ? 46 : 50 }}>
+              <span style={{ fontFamily: "Mono", fontSize: wide ? 30 : 32 }}>{duel.by}</span>
+              <span>bet</span>
+              <span style={{ color: duel.side === "yes" ? "#4ED39A" : "#FF7A6E" }}>{duel.side.toUpperCase()}.</span>
+              <span style={{ fontStyle: "italic" }}>Take the other side?</span>
+            </span>
+            <span style={{ fontFamily: "Sans", fontWeight: 600, fontSize: 20, letterSpacing: 4, color: "#B9B3A6" }}>CHALLENGE</span>
+          </div>
+        ) : null}
         <Masthead size={wide ? 22 : 20} right={<span style={{ fontFamily: "Mono", fontSize: 18, color: C.ink3, letterSpacing: 2 }}>{(m.meta?.category ?? "MARKET").toUpperCase()}</span>} />
         <div style={{ display: "flex", marginTop: 14 }}>
           <Rule double />
@@ -62,11 +78,11 @@ export async function marketCardImage(m: Partial<MarketSummary>, wide: boolean, 
           style={{
             display: "flex",
             fontFamily: "Serif",
-            fontSize: headlineSize(q, wide ? 70 : 74),
+            fontSize: headlineSize(q, wide ? (duel ? 54 : 70) : duel ? 60 : 74),
             lineHeight: 1.05,
             letterSpacing: -1,
-            marginTop: wide ? 34 : 40,
-            maxHeight: wide ? 230 : 330,
+            marginTop: wide ? (duel ? 18 : 34) : duel ? 26 : 40,
+            maxHeight: wide ? (duel ? 120 : 230) : duel ? 230 : 330,
             overflow: "hidden",
           }}
         >

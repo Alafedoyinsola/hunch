@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { useMarkets } from "@/lib/client/api";
+import { useLeaders, useMarkets } from "@/lib/client/api";
 import { CATEGORIES } from "@/lib/meta";
 import { cents, questionOf, usd, type MarketSummary } from "@/lib/market";
 import { Phi } from "@/lib/pm-math";
@@ -36,6 +36,7 @@ export function FrontPage({ initial }: { initial: MarketSummary[] }) {
 
   return (
     <div className="pt-6">
+      <Hero markets={markets} />
       {lead ? (
         <section className="grid gap-8 border-b border-ink pb-8 lg:grid-cols-[1.55fr_1fr]">
           <LeadStory m={lead} />
@@ -92,7 +93,7 @@ function LeadStory({ m }: { m: MarketSummary }) {
         <StatusPill status={m.status} />
       </div>
       <Link href={`/m/${m.id}`} className="group block">
-        <h1 className="mt-3 text-balance font-serif text-[44px] leading-[1.0] tracking-[-0.02em] decoration-2 underline-offset-[8px] group-hover:underline sm:text-[64px]">{q}</h1>
+        <h2 className="mt-3 text-balance font-serif text-[44px] leading-[1.0] tracking-[-0.02em] decoration-2 underline-offset-[8px] group-hover:underline sm:text-[64px]">{q}</h2>
       </Link>
       {m.meta?.rules ? <p className="mt-4 max-w-[60ch] text-[15px] leading-relaxed text-ink-2">{m.meta.rules}</p> : null}
       <div className="mt-6 flex flex-wrap items-end gap-x-10 gap-y-4">
@@ -194,6 +195,58 @@ function EmptyFront() {
         <path d={pts} fill="none" stroke="var(--color-ink)" strokeWidth="3" />
         <circle cx="372" cy={200 - Phi(-3 + 6 * (372 / 600)) * 180} r="9" fill="var(--color-yes)" />
       </svg>
+    </section>
+  );
+}
+
+/** First thing a visitor from X sees: what this is, proof people use it, one tap to play. */
+function Hero({ markets }: { markets: MarketSummary[] }) {
+  const { data: leaders } = useLeaders();
+  const volume = markets.reduce((s, m) => s + m.volume, 0);
+  const trades = markets.reduce((s, m) => s + m.trades, 0);
+  const stats: [string, string][] = [
+    ["Markets", String(markets.length)],
+    ["Trades", String(trades)],
+    ["Traders", leaders ? String(leaders.length) : "…"],
+    ["Volume", usd(volume, { compact: true })],
+  ];
+  return (
+    <section className="ink-panel relative mb-8 overflow-hidden rounded-[28px] bg-ink px-6 py-8 text-paper sm:px-10 sm:py-10">
+      <div className="pointer-events-none absolute -left-24 -top-24 size-72 rounded-full bg-yes opacity-25 blur-3xl" aria-hidden />
+      <div className="pointer-events-none absolute -bottom-28 right-10 size-72 rounded-full bg-no opacity-20 blur-3xl" aria-hidden />
+      <div className="relative grid items-center gap-8 lg:grid-cols-[1.4fr_1fr]">
+        <div>
+          <p className="inline-flex items-center gap-2 rounded-full border border-paper/15 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-paper/70">
+            <span className="size-1.5 animate-pulse-dot rounded-full bg-yes" /> Live on Solana devnet
+          </p>
+          <h1 className="mt-4 text-balance font-serif text-[44px] leading-[0.95] tracking-[-0.02em] sm:text-[64px]">
+            Every take is a market. <span className="italic text-paper/70">Trade it from the post.</span>
+          </h1>
+          <p className="mt-4 max-w-[520px] text-[15px] leading-relaxed text-paper/70 sm:text-[16px]">
+            Turn any yes/no question into a prediction market and a Blink. Swipe to bet, dare your friends, climb the leaderboard. No wallet needed: you get $1,000 in test money.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link href="/play" className="inline-flex h-12 items-center gap-2 rounded-full bg-paper px-6 text-[15px] font-semibold text-ink transition-transform hover:-translate-y-0.5">
+              Play in 30 seconds →
+            </Link>
+            <Link href="/create" className="inline-flex h-12 items-center rounded-full border border-paper/25 px-6 text-[15px] font-semibold text-paper transition-colors hover:border-paper/60">
+              Create a market
+            </Link>
+          </div>
+        </div>
+        <dl className="grid grid-cols-2 gap-3">
+          {stats.map(([k, v]) => (
+            <div key={k} className="rounded-2xl border border-paper/10 bg-paper/[0.04] p-4 backdrop-blur">
+              <dt className="text-[11px] font-semibold uppercase tracking-[0.14em] text-paper/55">{k}</dt>
+              <dd className="num mt-1 text-[30px] font-semibold leading-none tracking-[-0.02em]">{v}</dd>
+            </div>
+          ))}
+          <Link href="/leaders" className="col-span-2 flex items-center justify-between rounded-2xl border border-paper/10 bg-paper/[0.04] px-4 py-3 text-[13px] font-semibold text-paper/80 transition-colors hover:text-paper">
+            <span>🏆 See who&apos;s winning</span>
+            <span>Leaderboard →</span>
+          </Link>
+        </dl>
+      </div>
     </section>
   );
 }

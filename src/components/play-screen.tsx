@@ -90,6 +90,7 @@ export function PlayScreen() {
           setCalls((cs) => cs.map((c, i) => (i === callIndex ? { ...c, status: r ? "done" : "failed", message: typeof r?.message === "string" ? r.message : undefined } : c)));
         });
       }
+      navigator.vibrate?.(dir === "skip" ? 8 : [14, 30, 22]);
       setFly({ dir, key: Date.now() });
       window.setTimeout(() => {
         setFly(null);

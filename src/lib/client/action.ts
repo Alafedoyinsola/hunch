@@ -6,6 +6,7 @@ import type { ActionPostResponse } from "../actions";
 import { useHunchWallet } from "./wallet";
 import { useToast } from "./toast";
 import { useRefreshAfterTx } from "./api";
+import { confetti } from "./confetti";
 
 export interface RunOptions {
   /** Action endpoint (same URLs the Blinks use), plus optional JSON fields. */
@@ -55,6 +56,13 @@ export function useAction() {
         }
         await refresh(o.marketId);
         toast.update(id, { kind: "success", title: o.success, body: action.message, href: explorerTx(signature) });
+        // Celebrate the very first trade from this browser.
+        try {
+          if (!localStorage.getItem("hunch:first-trade")) {
+            localStorage.setItem("hunch:first-trade", signature);
+            confetti();
+          }
+        } catch {}
         return action;
       } catch (e) {
         const msg = (e as Error).message ?? "Something went wrong";

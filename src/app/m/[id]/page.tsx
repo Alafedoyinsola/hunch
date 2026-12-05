@@ -3,24 +3,30 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { MarketScreen } from "@/components/market-screen";
-import { marketImageUrl } from "@/lib/blink";
+import { duelFrom, marketImageUrl } from "@/lib/blink";
 import { pct, questionOf } from "@/lib/market";
 import { getMarket, getMarketView } from "@/lib/server/chain";
 
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { id } = await params;
+  const duel = duelFrom(await searchParams);
   await io(); // live market data: read at request time
   const m = await getMarketView(id).catch(() => null);
   if (!m) return { title: "Market not found" };
   const q = questionOf(m);
-  const description = `${pct(m.price)} chance of YES. Trade it right from the post: this link is a Blink.`;
+  const dare = duel && m.status === "open";
+  const image = marketImageUrl(m, "wide") + (dare ? `&duel=${duel.side}&by=${encodeURIComponent(duel.by)}` : "");
+  const title = dare ? `${duel.by} bet ${duel.side.toUpperCase()}: ${q}` : q;
+  const description = dare
+    ? `Think they're wrong? Take ${duel.side === "yes" ? "NO" : "YES"} at ${pct(duel.side === "yes" ? 1 - m.price : m.price)}. One tap, no wallet needed.`
+    : `${pct(m.price)} chance of YES. Trade it right from the post: this link is a Blink.`;
   return {
-    title: q,
+    title,
     description,
-    openGraph: { title: q, description, images: [{ url: marketImageUrl(m, "wide"), width: 1200, height: 630 }] },
-    twitter: { card: "summary_large_image", title: q, description, images: [marketImageUrl(m, "wide")] },
+    openGraph: { title, description, images: [{ url: image, width: 1200, height: 630 }] },
+    twitter: { card: "summary_large_image", title, description, images: [image] },
   };
 }
 
@@ -32,7 +38,7 @@ export default function MarketPage({ params }: Props) {
   );
 }
 
-async function Market({ params }: Props) {
+async function Market({ params }: Pick<Props, "params">) {
   const { id } = await params;
   await io();
   const m = await getMarket(id).catch(() => null);
