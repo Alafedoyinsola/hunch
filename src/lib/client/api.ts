@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PublicKey } from "@solana/web3.js";
 import type { MarketSummary } from "../market";
-import type { MarketDetail, Portfolio, TapeItem } from "../server/chain";
+import type { Leader, MarketDetail, Portfolio, TapeItem } from "../server/chain";
 
 async function getJson<T>(url: string): Promise<T> {
   const r = await fetch(url, { cache: "no-store" });
@@ -55,7 +55,16 @@ export function useRefreshAfterTx() {
       qc.invalidateQueries({ queryKey: ["markets"] }),
       qc.invalidateQueries({ queryKey: ["portfolio"] }),
       qc.invalidateQueries({ queryKey: ["tape"] }),
+      qc.invalidateQueries({ queryKey: ["leaders"] }),
       marketId ? qc.invalidateQueries({ queryKey: ["market", marketId] }) : Promise.resolve(),
     ]);
   };
+}
+
+export function useLeaders() {
+  return useQuery({
+    queryKey: ["leaders"],
+    queryFn: () => getJson<{ leaders: Leader[] }>("/api/leaders").then((r) => r.leaders),
+    refetchInterval: 20_000,
+  });
 }

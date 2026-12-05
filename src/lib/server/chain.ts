@@ -472,3 +472,63 @@ export async function getPortfolio(owner: PublicKey): Promise<Portfolio> {
     sol,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Leaderboard
+// ---------------------------------------------------------------------------
+
+export interface Leader {
+  trader: string;
+  /** Realized + mark-to-market profit, raw USDC. */
+  pnl: number;
+  volume: number;
+  trades: number;
+  markets: number;
+  /** Buys at an average price under 30¢ (betting against the crowd). */
+  contrarian: number;
+  lastTs: number;
+  /** Created at least one Hunch market (trades on their own markets). */
+  creator: boolean;
+}
+
+/**
+ * Every trader's P&L, replayed from each market's on-chain trades. Cash in and
+ * out comes from buys, sells and claims; open shares are valued at the live
+ * pm-AMM price (or $1 / $0 once resolved).
+ */
+export async function leaderboard(): Promise<Leader[]> {
+  return cached("leaders", 15_000, async () => {
+    const markets = await listMarkets({ keepClosedFor: 365 * 86400 });
+    const creators = new Set(markets.map((m) => m.authority));
+    const all = await mapLimit(markets, 4, async (m) => ({ m, trades: await activity(m).catch(() => [] as Trade[]) }));
+    const by = new Map<string, Leader & { seen: Set<string> }>();
+    for (const { m, trades } of all) {
+      const pos = new Map<string, { cash: number; yes: number; no: number }>();
+      for (const t of trades) {
+        if (!t.side || (t.kind !== "buy" && t.kind !== "sell" && t.kind !== "claim")) continue;
+        const p = pos.get(t.trader) ?? { cash: 0, yes: 0, no: 0 };
+        const dir = t.kind === "buy" ? 1 : -1;
+        p.cash += t.kind === "buy" ? -t.usdc : t.usdc;
+        p[t.side] += dir * t.shares;
+        pos.set(t.trader, p);
+        const l = by.get(t.trader) ?? { trader: t.trader, pnl: 0, volume: 0, trades: 0, markets: 0, contrarian: 0, lastTs: 0, creator: creators.has(t.trader), seen: new Set<string>() };
+        if (t.kind !== "claim") {
+          l.volume += t.usdc;
+          l.trades += 1;
+          l.seen.add(m.id);
+        }
+        if (t.kind === "buy" && t.shares > 0 && t.usdc / t.shares < 0.3) l.contrarian += 1;
+        l.lastTs = Math.max(l.lastTs, t.ts);
+        by.set(t.trader, l);
+      }
+      for (const [trader, p] of pos) {
+        const value = Math.max(0, p.yes) * m.price + Math.max(0, p.no) * (1 - m.price);
+        by.get(trader)!.pnl += p.cash + value;
+      }
+    }
+    return [...by.values()]
+      .filter((l) => l.trades > 0)
+      .map(({ seen, ...l }) => ({ ...l, markets: seen.size, pnl: Math.round(l.pnl) }))
+      .sort((a, b) => b.pnl - a.pnl || b.volume - a.volume);
+  });
+}

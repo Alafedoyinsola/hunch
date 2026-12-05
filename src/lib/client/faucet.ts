@@ -19,7 +19,13 @@ export function useFaucet() {
     setFunding(true);
     try {
       const r = await fetch("/api/faucet", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet: w.publicKey.toBase58() }) });
-      const body = (await r.json()) as { error?: string; amount?: number; sol?: number; signature?: string };
+      const body = (await r.json()) as { error?: string; amount?: number; sol?: number; signature?: string; solSponsored?: boolean };
+      if (!r.ok && body.solSponsored) {
+        // No USDC this time (hourly limit), but fees are covered so trading works.
+        toast.push({ kind: "success", title: `+${body.sol} devnet SOL for fees`, body: body.error });
+        await refresh();
+        return;
+      }
       if (!r.ok) throw new Error(body.error ?? "Faucet unavailable");
       if (body.signature) {
         // Wait for the transfer, so the refreshed balance already includes it.

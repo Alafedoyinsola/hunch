@@ -12,6 +12,8 @@ import { cx } from "./ui";
 const NAV = [
   { href: "/", label: "Home" },
   { href: "/#markets", label: "Markets" },
+  { href: "/play", label: "Swipe" },
+  { href: "/leaders", label: "Leaders" },
   { href: "/create", label: "Create" },
   { href: "/portfolio", label: "Portfolio" },
   { href: "/how", label: "How it works" },
@@ -46,7 +48,7 @@ function HeaderFrame({ path: rawPath }: { path: string | null }) {
             <span className="hidden rounded-full border border-rule px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-3 sm:inline">Devnet</span>
           </Link>
 
-          <nav className="mx-auto hidden items-center gap-0.5 rounded-full border border-rule bg-card p-1 lg:flex" aria-label="Main">
+          <nav className="mx-auto hidden items-center gap-0.5 rounded-full border border-rule bg-card p-1 xl:flex" aria-label="Main">
             {NAV.map((n) => {
               const on = isActive(n.href, path);
               return (
@@ -65,13 +67,13 @@ function HeaderFrame({ path: rawPath }: { path: string | null }) {
             })}
           </nav>
 
-          <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
+          <div className="ml-auto flex shrink-0 items-center gap-2 xl:ml-0">
             <ThemeToggle />
             <WalletButton />
           </div>
         </div>
 
-        <nav className="mx-auto flex max-w-[1240px] gap-1 overflow-x-auto px-4 pb-2.5 text-[13px] font-semibold [scrollbar-width:none] lg:hidden" aria-label="Main mobile">
+        <nav className="mx-auto flex max-w-[1240px] gap-1 overflow-x-auto px-4 pb-2.5 text-[13px] font-semibold [scrollbar-width:none] xl:hidden" aria-label="Main mobile">
           {NAV.map((n) => {
             const on = isActive(n.href, path);
             return (
