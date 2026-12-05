@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PublicKey } from "@solana/web3.js";
 import type { MarketSummary } from "../market";
-import type { Leader, MarketDetail, Portfolio, TapeItem } from "../server/chain";
+import type { Comment, Leader, MarketDetail, Portfolio, TapeItem } from "../server/chain";
 
 async function getJson<T>(url: string): Promise<T> {
   const r = await fetch(url, { cache: "no-store" });
@@ -56,6 +56,7 @@ export function useRefreshAfterTx() {
       qc.invalidateQueries({ queryKey: ["portfolio"] }),
       qc.invalidateQueries({ queryKey: ["tape"] }),
       qc.invalidateQueries({ queryKey: ["leaders"] }),
+      qc.invalidateQueries({ queryKey: ["comments"] }),
       marketId ? qc.invalidateQueries({ queryKey: ["market", marketId] }) : Promise.resolve(),
     ]);
   };
@@ -66,5 +67,13 @@ export function useLeaders() {
     queryKey: ["leaders"],
     queryFn: () => getJson<{ leaders: Leader[] }>("/api/leaders").then((r) => r.leaders),
     refetchInterval: 20_000,
+  });
+}
+
+export function useComments(marketId: string) {
+  return useQuery({
+    queryKey: ["comments", marketId],
+    queryFn: () => getJson<{ comments: Comment[] }>(`/api/comments/${marketId}`).then((r) => r.comments),
+    refetchInterval: 10_000,
   });
 }

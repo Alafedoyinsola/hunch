@@ -14,6 +14,7 @@ import { ago, cents, curveOf, questionOf, shares, shortAddr, usd } from "@/lib/m
 import { accrue, costToMove, lEffective, poolValue, reservesFromPrice, type CurveState, type Side } from "@/lib/pm-math";
 import type { MarketDetail } from "@/lib/server/chain";
 import { BlinkPreview } from "./blink-preview";
+import { Comments } from "./comments";
 import { Delta } from "./market-card";
 import { PhiCurve } from "./phi-curve";
 import { PriceChart } from "./price-chart";
@@ -121,6 +122,8 @@ export function MarketScreen({ initial }: { initial: MarketDetail }) {
               {tab === "rules" ? <Rules m={m} /> : tab === "activity" ? <Activity m={m} /> : <UnderTheHood m={m} preview={preview} />}
             </div>
           </div>
+
+          <Comments marketId={m.id} open={m.status !== "resolved"} />
         </div>
 
         <aside className="flex flex-col gap-6 lg:sticky lg:top-4 lg:self-start">

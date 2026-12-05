@@ -300,3 +300,43 @@ export async function buildCreateTx(
   ];
   return { tx: await compile(connection, user, ixs), marketId, marketPda: market.toBase58() };
 }
+
+// ---------------------------------------------------------------------------
+// Comments: a memo signed by the commenter, tagged with a per-market address
+// so getSignaturesForAddress(tag) lists a market's whole thread.
+// ---------------------------------------------------------------------------
+
+export const COMMENT_PREFIX = "hunch:c:v1:";
+export const COMMENT_MAX = 280;
+
+/** Deterministic, off-curve tag address for a market's comment thread. */
+export function commentTag(marketId: string): PublicKey {
+  return PublicKey.findProgramAddressSync([Buffer.from("hunch-comments"), Buffer.from(marketId)], MEMO_PROGRAM_ID)[0];
+}
+
+/** Trim, drop control characters and collapse whitespace. */
+export function cleanComment(raw: string): string {
+  return Array.from(raw, (c) => (c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? " " : c))
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export async function buildCommentTx(connection: Connection, marketId: string, user: PublicKey, text: string, side: "yes" | "no" | null): Promise<VersionedTransaction> {
+  const body = cleanComment(text);
+  if (!body) throw new TxError("Write something first.");
+  if (Array.from(body).length > COMMENT_MAX) throw new TxError(`Keep it under ${COMMENT_MAX} characters.`);
+  // ASCII-only JSON: the Memo program logs non-ASCII very expensively (a few
+  // emoji can exhaust 1.4M CU), while \u escapes cost about the same as text.
+  const memo = COMMENT_PREFIX + asciiJson(side ? { t: body, s: side } : { t: body });
+  if (memo.length > COMMENT_MEMO_MAX) throw new TxError("That take is too long for one Solana memo (emoji and accented letters take extra space). Trim it a little.");
+  await requireSol(connection, user, 20_000);
+  return compile(connection, user, [budgetIx(600_000, commentTag(marketId)), memoIx(user, memo)]);
+}
+
+/** Largest comment memo that keeps the transaction under 1,232 bytes and well inside the CU limit. */
+const COMMENT_MEMO_MAX = 760;
+
+function asciiJson(value: unknown): string {
+  return JSON.stringify(value).replace(/[\u007f-￿]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+}

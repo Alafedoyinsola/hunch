@@ -16,14 +16,14 @@ import {
   type PartiallyDecodedInstruction,
   type TokenBalance,
 } from "@solana/web3.js";
-import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
+import { TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { deriveMarketPda, decodeName, type MarketAccount } from "@pm-amm/sdk";
 import { i80f48ToNumber } from "@pm-amm/sdk/math";
 import { MEMO_PREFIX, PROGRAM_ID, REGISTRY, TAPE, USDC_MINT, serverRpcUrl } from "../config";
 import { decodeMeta, type HunchMeta } from "../meta";
 import { priceOf, statusOf, type MarketSummary, type MarketView } from "../market";
 import { priceAt, replayPrices, resample, type PricePoint, type Trade, type TradeKind } from "../history";
-import { readClient } from "../tx";
+import { COMMENT_MAX, COMMENT_PREFIX, cleanComment, commentTag, readClient } from "../tx";
 import { cached, invalidate, mapLimit } from "./cache";
 
 const g = globalThis as unknown as {
@@ -531,4 +531,56 @@ export async function leaderboard(): Promise<Leader[]> {
       .map(({ seen, ...l }) => ({ ...l, markets: seen.size, pnl: Math.round(l.pnl) }))
       .sort((a, b) => b.pnl - a.pnl || b.volume - a.volume);
   });
+}
+
+// ---------------------------------------------------------------------------
+// Comments
+// ---------------------------------------------------------------------------
+
+export interface Comment {
+  sig: string;
+  ts: number;
+  author: string;
+  text: string;
+  /** The side the author held when posting, if any. */
+  side: "yes" | "no" | null;
+}
+
+/** A market's thread, newest first: memos tagged with its comment address. */
+export async function marketComments(id: string): Promise<Comment[]> {
+  return cached(`comments:${id}`, 8_000, async () => {
+    const sigs = await signatures(commentTag(id), 100);
+    const txs = await parsedTxs(sigs.map((s) => s.signature));
+    const out: Comment[] = [];
+    txs.forEach((tx, i) => {
+      if (!tx) return;
+      const memo = memoTexts(tx).find((t) => t.includes(COMMENT_PREFIX));
+      if (!memo) return;
+      try {
+        const body = JSON.parse(memo.slice(memo.indexOf(COMMENT_PREFIX) + COMMENT_PREFIX.length)) as { t?: unknown; s?: unknown };
+        const text = typeof body.t === "string" ? cleanComment(body.t).slice(0, COMMENT_MAX) : "";
+        if (!text) return;
+        out.push({ sig: sigs[i].signature, ts: tx.blockTime ?? 0, author: signerOf(tx), text, side: body.s === "yes" || body.s === "no" ? body.s : null });
+      } catch {
+        /* not ours */
+      }
+    });
+    return out;
+  });
+}
+
+/** Which side `owner` holds in market `m` (bigger position wins), if any. */
+export async function heldSide(m: MarketView, owner: PublicKey): Promise<"yes" | "no" | null> {
+  const conn = connection();
+  const bal = async (mint: string) => {
+    try {
+      const r = await conn.getTokenAccountBalance(getAssociatedTokenAddressSync(new PublicKey(mint), owner, true), "confirmed");
+      return Number(r.value.amount);
+    } catch {
+      return 0;
+    }
+  };
+  const [y, n] = await Promise.all([bal(m.yesMint), bal(m.noMint)]);
+  if (y <= 0 && n <= 0) return null;
+  return y >= n ? "yes" : "no";
 }
