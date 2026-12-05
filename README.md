@@ -10,6 +10,8 @@ outcome tokens that expire.
 
 > **Live:** https://hunch-olive.vercel.app (devnet)
 >
+> **Videos:** [demo](https://youtu.be/ATv2LSQK5Zo) · [technical walkthrough](https://youtu.be/k8slYM09SsE)
+>
 > Built for the Solana Foundation *Perps & Prediction Markets* hackathon
 > (main track + Spark pm-AMM bounty). Runs on **devnet** with test USDC.
 
@@ -39,7 +41,7 @@ chart and the trade panel.
 | | |
 |---|---|
 | **Swipe** (`/play`) | Tinder for predictions: swipe right for YES, left for NO, pick a $1–$25 stake. Every swipe is a real on-chain trade. Ends on a shareable round card. |
-| **Leaderboard** (`/leaders`) | Profit, volume and trades per wallet, rebuilt from chain. Badges: 🎯 Sharp, 🔥 Degen, 🐋 Whale, 🧠 Contrarian. Market creators are tagged and excluded from badges. |
+| **Leaderboard** (`/leaders`) | Profit, volume and trades per wallet, rebuilt from chain. Badges: 🎯 Sharp, 🔥 Degen, 🐋 Whale, 🧠 Contrarian. Market creators and the team's own builder/test wallets are tagged (*Creator*, *Team*) and excluded from badges, so badges go to outside traders. |
 | **Duels** | "I bet YES. Take the other side?" A challenge link opens the market with the opposite side preselected, and its X preview shows the challenge. |
 | **Opinions** | Comments on every market, each one a memo signed by its author and tagged with the side they hold ("YES holder"), with a YES/NO sentiment bar. |
 | **Profiles + usernames** (`/u/<wallet or name>`) | Rank, badges, P&L, trades, positions, markets created and opinions. Pick an `@name`: it's claimed by a memo your wallet signs, first come first served, and shows everywhere on the site. |
@@ -57,7 +59,7 @@ chart and the trade panel.
 | **No database** | Create transactions reference a fixed *registry* address and trades reference a *tape* address, as extra read-only accounts on the ComputeBudget instruction. `getSignaturesForAddress` on those two keys gives you every Hunch market and trade, from any client. Market metadata (question, rules, source, category) rides in a Memo in the create transaction. |
 | **Fits in one packet** | Create = initialize market + first deposit + metadata memo + registry tag, budgeted to Solana's 1,232-byte limit (worst case: 1,203 bytes, enforced by a test). The create form shows the on-chain bytes left as you type. |
 | **One write path** | The site's trade panel calls the same Action endpoints the Blinks use, then signs, relays and confirms. Whatever works on hunch works in the feed. |
-| **Instant wallet, locked down** | Visitors without a wallet get one in a tap, funded with test USDC plus fee SOL. Its private key is a **non-extractable WebCrypto Ed25519 key**: the browser signs with it but no script, extension or Hunch itself can read it. A backup copy is encrypted under a **user-chosen PIN** (PBKDF2-SHA256, 600k rounds, AES-GCM); copying the key always asks for the PIN, and 5 wrong tries lock it for 5 minutes. Wallet Standard wallets (Phantom, Backpack, Solflare…) work too. |
+| **Instant wallet, locked down** | Visitors without a wallet get one in a tap, funded with test USDC plus fee SOL. Its private key is a **non-extractable WebCrypto Ed25519 key**: the browser signs with it but no script, extension or Hunch itself can read it. A backup copy is encrypted under a **user-chosen PIN** (PBKDF2-SHA256, 600k rounds, AES-GCM); copying the key always asks for the PIN, and 5 wrong tries lock it for 5 minutes. Wallet Standard wallets (Phantom, Backpack, Solflare…) work too; on phones, Android gets Mobile Wallet Adapter and every phone gets *Open in Phantom / Solflare* links that load Hunch inside the wallet app. |
 | **Fees covered** | New wallets get 0.02 devnet SOL from a sponsor key, and a *SOL for fees* button tops up wallets that run low (rate-limited per wallet and per hour). |
 | **Live images** | Blink icons and link previews are generated per market (`/api/img/m/[id]`) with the current odds and sparkline, cache-busted by price bucket so the feed card stays current. The create page previews the exact image before the market exists. |
 
@@ -126,6 +128,7 @@ pnpm dev                     # http://localhost:3000
 | `NEXT_PUBLIC_SOLANA_RPC_URL` | Browser RPC for the wallet adapter. |
 | `NEXT_PUBLIC_SITE_URL` | Absolute base URL for Action links and images. Auto-detected on Vercel. |
 | `HUNCH_SPONSOR_SECRET` | Optional. JSON byte array of a devnet keypair that pays fee SOL to new and low wallets. Without it, *SOL for fees* falls back to the public devnet airdrop. Keep it out of git. |
+| `HUNCH_TEAM_WALLETS` | Optional. Comma-separated wallets to tag as *Team* on the leaderboard (added to the built-in list); they're listed but never win badges. |
 
 Checks:
 
