@@ -1,7 +1,8 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { useHunchWallet } from "@/lib/client/wallet";
 import { usePortfolio } from "@/lib/client/api";
 import { useFaucet, useGas } from "@/lib/client/faucet";
@@ -149,8 +150,25 @@ function AccountMenu({ onClose }: { onClose: () => void }) {
   );
 }
 
+const noop = () => () => {};
+/** True once running in the browser (portals need document.body). */
+const useHydrated = () => useSyncExternalStore(noop, () => true, () => false);
+
+/** Phone wallets open a page in their own browser, where they connect like an extension. */
+function walletAppLinks(): { name: string; href: string }[] {
+  const url = encodeURIComponent(window.location.href);
+  const ref = encodeURIComponent(window.location.origin);
+  return [
+    { name: "Phantom", href: `https://phantom.app/ul/browse/${url}?ref=${ref}` },
+    { name: "Solflare", href: `https://solflare.com/ul/v1/browse/${url}?ref=${ref}` },
+  ];
+}
+
+const isPhone = () => /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /macintosh/i.test(navigator.userAgent));
+
 export function ConnectModal() {
   const w = useHunchWallet();
+  const hydrated = useHydrated();
   const open = w.modalOpen && !w.publicKey;
   useEffect(() => {
     if (!open) return;
@@ -159,7 +177,10 @@ export function ConnectModal() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, w]);
 
-  return (
+  // Portal to <body>: the header's backdrop-filter would otherwise make it the
+  // containing block for `fixed`, pushing the sheet off the top of a phone screen.
+  if (!hydrated) return null;
+  return createPortal(
     <AnimatePresence>
       {open ? (
         <motion.div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/40 p-4 backdrop-blur-[2px] sm:items-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => w.setModalOpen(false)}>
@@ -198,7 +219,32 @@ export function ConnectModal() {
             </button>
             <p className="kicker mt-6">Or use your own</p>
             <div className="mt-2 flex flex-col gap-2">
-              {w.available.length === 0 ? (
+              {isPhone() && w.available.every((a) => a.name === "Mobile Wallet Adapter") ? (
+                <>
+                  {w.available.map((a) => (
+                    <button
+                      key={a.name}
+                      onClick={async () => {
+                        await w.connectAdapter(a.name);
+                        w.setModalOpen(false);
+                      }}
+                      className="flex items-center gap-3 rounded-xl border border-ink/15 p-3 text-left font-semibold transition-colors hover:border-ink hover:bg-paper"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={a.icon} alt="" className="size-7 rounded-lg" />
+                      Wallet app on this phone
+                      <span className="ml-auto text-[12px] font-normal text-ink-3">set to Devnet</span>
+                    </button>
+                  ))}
+                  {walletAppLinks().map((a) => (
+                    <a key={a.name} href={a.href} className="flex items-center gap-3 rounded-xl border border-ink/15 p-3 text-left font-semibold transition-colors hover:border-ink hover:bg-paper">
+                      Open in {a.name}
+                      <span className="ml-auto text-[12px] font-normal text-ink-3">set to Devnet</span>
+                    </a>
+                  ))}
+                  <p className="text-[12px] leading-relaxed text-ink-3">Opens Hunch inside the wallet app, where it connects like on desktop.</p>
+                </>
+              ) : w.available.length === 0 ? (
                 <p className="rounded-xl bg-paper-2 p-3 text-[13px] text-ink-2">No wallet extension found. Phantom, Solflare and Backpack all work; switch them to Devnet first.</p>
               ) : (
                 w.available.map((a) => (
@@ -222,6 +268,7 @@ export function ConnectModal() {
           </motion.div>
         </motion.div>
       ) : null}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
