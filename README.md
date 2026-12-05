@@ -15,6 +15,15 @@ outcome tokens that expire.
 > Built for the Solana Foundation *Perps & Prediction Markets* hackathon
 > (main track + Spark pm-AMM bounty). Runs on **devnet** with test USDC.
 
+**Traction (devnet, Dec 5):** 9 outside wallets (none of them ours) have placed
+53 trades worth $11,042 in test USDC, generating $220.85 in pm-AMM fees, half to
+the PREDICT protocol DAO. Counted from fees actually paid on chain; our builder,
+test and resolver wallets are excluded and tagged *Team* on the leaderboard.
+
+**New kinds of market:** markets that [settle on their own trader count](#built-to-be-played-not-just-traded),
+[Proof of Foresight](#built-to-be-played-not-just-traded) scores on every profile, and verified
+["Called it" cards](#built-to-be-played-not-just-traded) for winning calls.
+
 ---
 
 ## Why this is a product, not a demo
