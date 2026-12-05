@@ -104,6 +104,8 @@ export function MarketScreen({ initial }: { initial: MarketDetail }) {
             <PriceChart points={m.history} startTs={m.startTs} endTs={m.endTs} />
           </div>
 
+          <Lifecycle m={m} />
+
           <div className="mt-10">
             <div className="flex gap-6 border-b border-rule text-[14px] font-semibold" role="tablist">
               {(
@@ -650,6 +652,59 @@ function Challenge({ m }: { m: MarketDetail }) {
           Dare on X
         </a>
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Lifecycle: where this market is in create → trade → close → resolve → claim.
+// ---------------------------------------------------------------------------
+
+function Lifecycle({ m }: { m: MarketDetail }) {
+  const now = useNow(30_000);
+  const byKind = (k: string) => m.tape.filter((t) => t.kind === k).sort((a, b) => a.ts - b.ts)[0];
+  const trade = m.tape.filter((t) => t.kind === "buy" || t.kind === "sell").sort((a, b) => a.ts - b.ts)[0];
+  const resolve = byKind("resolve");
+  const claim = byKind("claim");
+  const closed = now ? now >= m.endTs : false;
+  const fmt = (ts: number) => new Date(ts * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const steps: { label: string; done: boolean; when: string; sig?: string }[] = [
+    { label: "Created", done: true, when: fmt(m.startTs), sig: byKind("create")?.sig },
+    { label: "First trade", done: !!trade, when: trade ? fmt(trade.ts) : "waiting", sig: trade?.sig },
+    { label: closed ? "Closed" : "Closes", done: closed || m.resolved, when: fmt(m.endTs) },
+    { label: m.resolved ? `Resolved ${m.winningSide === 1 ? "YES" : "NO"}` : "Resolved", done: m.resolved, when: resolve ? fmt(resolve.ts) : m.resolved ? "done" : "by the creator", sig: resolve?.sig },
+    { label: "Paid out", done: !!claim, when: claim ? fmt(claim.ts) : "$1 per winning share", sig: claim?.sig },
+  ];
+  const current = steps.findIndex((st) => !st.done);
+  return (
+    <div className="mt-8" aria-label="Market lifecycle">
+      <p className="kicker">Lifecycle</p>
+      <ol className="mt-3 grid grid-cols-5 gap-1">
+        {steps.map((st, i) => (
+          <li key={st.label} className="min-w-0">
+            <div className="flex items-center">
+              <span
+                className={cx(
+                  "grid size-6 shrink-0 place-items-center rounded-full border text-[11px] font-bold",
+                  st.done ? "border-ink bg-ink text-paper" : i === current ? "border-ink text-ink" : "border-rule text-ink-3",
+                  i === current && "animate-pulse",
+                )}
+              >
+                {st.done ? "✓" : i + 1}
+              </span>
+              {i < steps.length - 1 ? <span className={cx("mx-1 h-px flex-1", st.done && steps[i + 1].done ? "bg-ink" : "bg-rule")} /> : null}
+            </div>
+            <p className={cx("mt-2 truncate text-[12px] font-semibold", st.done || i === current ? "text-ink" : "text-ink-3")}>{st.label}</p>
+            {st.sig ? (
+              <a href={explorerTx(st.sig)} target="_blank" rel="noopener noreferrer" className="num block truncate text-[11px] text-ink-3 hover:text-ink">
+                {st.when} ↗
+              </a>
+            ) : (
+              <p className="num truncate text-[11px] text-ink-3">{st.when}</p>
+            )}
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

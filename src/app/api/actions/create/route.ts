@@ -51,8 +51,11 @@ export async function POST(req: Request) {
   const pick = (k: string) => (json[k] ?? q.get(k) ?? undefined) as string | undefined;
   try {
     const { meta, name } = validateCreate({ question: pick("question"), rules: pick("rules"), source: pick("source"), category: pick("category") ?? "Other" });
-    const secs = durationSecs(pick("duration") ?? null);
+    // closeAt (unix seconds) pins the exact close; buildCreateTx adds 30s of slack, so subtract it.
+    const closeAt = Number(pick("closeAt"));
+    const secs = Number.isFinite(closeAt) && closeAt > 0 ? Math.floor(closeAt - Date.now() / 1000 - 30) : durationSecs(pick("duration") ?? null);
     if (!secs) return actionError("Pick when trading closes.");
+    if (secs < 270) return actionError("Pick a close time at least 5 minutes from now.");
     const odds = Number(pick("odds") ?? 50);
     const liquidity = Number(pick("liquidity") ?? 50);
     const { tx, marketId } = await buildCreateTx(connection(), account, {

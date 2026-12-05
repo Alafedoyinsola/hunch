@@ -9,7 +9,7 @@ import { Phi } from "@/lib/pm-math";
 import { Delta, MarketCard } from "./market-card";
 import { Countdown, OddsBar, Sparkline, StatusPill, Tween, cx } from "./ui";
 
-type Sort = "trending" | "new" | "closing";
+type Sort = "trending" | "new" | "closing" | "settled";
 
 export function FrontPage({ initial }: { initial: MarketSummary[] }) {
   const { data } = useMarkets(initial);
@@ -24,6 +24,7 @@ export function FrontPage({ initial }: { initial: MarketSummary[] }) {
   const rank = (m: MarketSummary) => (m.status === "open" ? 0 : m.status === "awaiting" ? 1 : 2);
   const grid = markets
     .filter((m) => cat === "All" || m.meta?.category === cat)
+    .filter((m) => (sort === "settled" ? m.status === "resolved" : true))
     .sort((a, b) => {
       if (rank(a) !== rank(b)) return rank(a) - rank(b);
       if (sort === "new") return b.startTs - a.startTs;
@@ -44,7 +45,7 @@ export function FrontPage({ initial }: { initial: MarketSummary[] }) {
             {seconds.map((m) => (
               <SecondStory key={m.id} m={m} />
             ))}
-            <HowBox />
+            <HowBox settled={markets.find((m) => m.status === "resolved")} />
           </div>
         </section>
       ) : null}
@@ -53,7 +54,7 @@ export function FrontPage({ initial }: { initial: MarketSummary[] }) {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <h2 className="font-serif text-[36px] leading-none">All markets</h2>
           <div className="flex items-center gap-1 rounded-full border border-ink/15 bg-card p-1 text-[13px]">
-            {(["trending", "new", "closing"] as Sort[]).map((s) => (
+            {(["trending", "new", "closing", "settled"] as Sort[]).map((s) => (
               <button key={s} onClick={() => setSort(s)} className={cx("rounded-full px-3 py-1 font-medium capitalize transition-colors", sort === s ? "bg-ink text-paper" : "text-ink-2 hover:text-ink")}>
                 {s === "closing" ? "Closing soon" : s}
               </button>
@@ -143,7 +144,7 @@ function SecondStory({ m }: { m: MarketSummary }) {
   );
 }
 
-function HowBox() {
+function HowBox({ settled }: { settled?: MarketSummary }) {
   return (
     <div className="ink-panel rounded-2xl bg-ink p-5 text-paper">
       <p className="kicker text-paper/60">How Hunch works</p>
@@ -161,9 +162,16 @@ function HowBox() {
           </li>
         ))}
       </ol>
-      <Link href="/create" className="mt-4 inline-flex h-10 items-center rounded-full bg-paper px-4 text-[14px] font-semibold text-ink hover:bg-mark">
-        Create a market →
-      </Link>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <Link href="/create" className="inline-flex h-10 items-center rounded-full bg-paper px-4 text-[14px] font-semibold text-ink hover:bg-mark">
+          Create a market →
+        </Link>
+        {settled ? (
+          <Link href={`/m/${settled.id}`} className="text-[13px] font-semibold text-paper/75 underline-offset-4 hover:text-paper hover:underline">
+            See one settle: resolved {settled.winningSide === 1 ? "YES" : "NO"}, paid out →
+          </Link>
+        ) : null}
+      </div>
     </div>
   );
 }

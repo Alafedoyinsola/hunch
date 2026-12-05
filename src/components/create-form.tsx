@@ -53,13 +53,15 @@ export function CreateForm() {
   const [source, setSource] = useState("");
   const [category, setCategory] = useState<Category>("Crypto");
   const [duration, setDuration] = useState<string>("1w");
+  const [closeAt, setCloseAt] = useState<number | null>(null);
+  const custom = duration === "custom";
   const [odds, setOdds] = useState(50);
   const [liquidity, setLiquidity] = useState(25);
   const [customLiq, setCustomLiq] = useState(false);
   const [tab, setTab] = useState<"blink" | "card">("blink");
   const [touched, setTouched] = useState(false);
 
-  const secs = durationSecs(duration) ?? 7 * 86400;
+  const secs = custom && closeAt && now ? Math.max(300, Math.floor(closeAt - now)) : (durationSecs(duration) ?? 7 * 86400);
   const p = odds / 100;
   const q = question.trim().replace(/\s+/g, " ");
 
@@ -79,6 +81,15 @@ export function CreateForm() {
     source: source && !/^https?:\/\/\S+\.\S+/.test(source.trim()) ? "Use a full http(s) link." : null,
     bytes: left < 0 ? `${-left} bytes over the on-chain budget. Trim the rules or the link.` : null,
     liquidity: !(liquidity >= 5) ? "Seed at least $5." : liquidity > 10_000 ? "Max $10,000 on devnet." : null,
+    close: !custom
+      ? null
+      : !closeAt
+        ? "Pick a date and time."
+        : now && closeAt - now < 300
+          ? "Pick a time at least 5 minutes from now."
+          : now && closeAt - now > 365 * 86400
+            ? "Pick a time within a year."
+            : null,
   };
   const invalid = Object.values(errors).some(Boolean);
 
@@ -120,7 +131,7 @@ export function CreateForm() {
 
   const usdc = (portfolio?.usdc ?? 0) / 1e6;
   const short = !!wallet.publicKey && !!portfolio && usdc < liquidity;
-  const closes = now ? new Date((now + secs) * 1000).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+  const closes = now ? new Date((custom && closeAt ? closeAt : now + secs) * 1000).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }) : "";
 
   async function publish() {
     setTouched(true);
@@ -129,7 +140,7 @@ export function CreateForm() {
     if (short) return fund();
     const res = await run({
       url: "/api/actions/create",
-      body: { question: q, rules, source, category, duration, odds, liquidity },
+      body: { question: q, rules, source, category, duration: custom ? String(secs) : duration, closeAt: custom ? closeAt : undefined, odds, liquidity },
       pending: "Publishing your market",
       success: "Hot off the press.",
     });
@@ -291,7 +302,7 @@ export function CreateForm() {
             <Err show msg={errors.liquidity} />
 
             <p className="kicker mt-6">Trading closes in</p>
-            <div className="mt-2 grid grid-cols-5 gap-1 rounded-full border border-ink/15 bg-card p-1">
+            <div className="mt-2 grid grid-cols-3 gap-1 rounded-2xl border border-ink/15 bg-card p-1 sm:grid-cols-6 sm:rounded-full">
               {DURATIONS.map((d) => (
                 <button
                   key={d.value}
@@ -302,7 +313,33 @@ export function CreateForm() {
                   {d.label}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setDuration("custom");
+                  if (!closeAt && now) setCloseAt(Math.ceil((now + 7 * 86400) / 3600) * 3600);
+                }}
+                className={cx("h-9 rounded-full text-[13px] font-medium transition-colors", custom ? "bg-ink text-paper" : "text-ink-2 hover:text-ink")}
+              >
+                Custom
+              </button>
             </div>
+            {custom ? (
+              <label className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl border border-ink/15 bg-card px-4 py-3">
+                <span className="text-[13px] font-semibold">Closes at</span>
+                <input
+                  type="datetime-local"
+                  value={closeAt ? toLocalInput(closeAt) : ""}
+                  min={now ? toLocalInput(now + 360) : undefined}
+                  max={now ? toLocalInput(now + 365 * 86400) : undefined}
+                  onChange={(e) => setCloseAt(fromLocalInput(e.target.value))}
+                  aria-label="Close date and time"
+                  className="num min-w-0 flex-1 bg-transparent text-[15px] font-semibold outline-none [color-scheme:light] dark:[color-scheme:dark]"
+                />
+                <span className="text-[12px] text-ink-3">{Intl.DateTimeFormat().resolvedOptions().timeZone}</span>
+              </label>
+            ) : null}
+            <Err show msg={errors.close} />
             <p className="num mt-2 text-[12px] text-ink-3">{closes ? `Closes ${closes}` : " "}</p>
 
             <div className="mt-6 overflow-hidden rounded-2xl border border-ink/10 bg-card px-3 pt-3">
@@ -431,4 +468,18 @@ function Fact({ k, v }: { k: string; v: string }) {
       <p className="text-[11px] text-ink-3">{k}</p>
     </div>
   );
+}
+
+/** Unix seconds to a datetime-local value in the viewer's timezone. */
+function toLocalInput(ts: number): string {
+  const d = new Date(ts * 1000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** A datetime-local value (viewer's timezone) to unix seconds. */
+function fromLocalInput(v: string): number | null {
+  if (!v) return null;
+  const t = new Date(v).getTime();
+  return Number.isFinite(t) ? Math.floor(t / 1000) : null;
 }
