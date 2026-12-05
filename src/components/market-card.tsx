@@ -19,7 +19,10 @@ export function MarketCard({ m, index = 0 }: { m: MarketSummary; index?: number 
   return (
     <article className="group relative flex animate-rise flex-col border-t border-ink pt-3" style={{ animationDelay: `${Math.min(index, 10) * 40}ms` }}>
       <div className="flex items-center justify-between gap-2">
-        <p className="kicker">{m.meta?.category ?? "Market"}</p>
+        <p className="kicker">
+          {m.meta?.category ?? "Market"}
+          {m.meta?.auto ? <span title={`Resolves itself at close from the ${m.meta.auto.asset} price`} className="ml-1.5 text-ink-2">· ⚡ Auto</span> : null}
+        </p>
         {m.status === "open" ? <Countdown endTs={m.endTs} className="text-[11px] text-ink-3" /> : <StatusPill status={m.status} winningSide={m.winningSide} />}
       </div>
       <Link href={`/m/${m.id}`} className="mt-2 block">

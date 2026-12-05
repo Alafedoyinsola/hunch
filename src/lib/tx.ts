@@ -5,7 +5,9 @@
  */
 import {
   ComputeBudgetProgram,
+  type Keypair,
   PublicKey,
+  SystemProgram,
   TransactionInstruction,
   TransactionMessage,
   VersionedTransaction,
@@ -25,7 +27,7 @@ export const MEMO_PROGRAM_ID = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqX
 const SWAP_CU = 1_000_000; // measured ~700k for a swap
 const CREATE_CU = 1_400_000; // init + deposit + memo measured 0.65–0.93M; use the per-tx max
 const DEFAULT_SLIPPAGE_BPS = 300;
-const MIN_DURATION_SECS = 300;
+const MIN_DURATION_SECS = 600;
 
 export class TxError extends Error {
   constructor(
@@ -241,6 +243,8 @@ export async function buildResolveTx(
   market: MarketView,
   user: PublicKey,
   side: Side,
+  /** Extra on-chain note, e.g. the price an auto-resolve used. */
+  note?: string,
 ): Promise<VersionedTransaction> {
   if (market.resolved) throw new TxError("Already resolved.", 409);
   if (market.authority !== user.toBase58()) throw new TxError("Only the market's creator can resolve it.", 403);
@@ -250,6 +254,7 @@ export async function buildResolveTx(
     budgetIx(400_000),
     await client.ix.resolveMarket({ signer: user, market: new PublicKey(market.pda), side }),
     memoIx(user, `hunch:resolve:${side}`),
+    ...(note ? [memoIx(user, note)] : []),
   ];
   return compile(connection, user, ixs);
 }
@@ -266,18 +271,27 @@ export interface CreateParams {
   initialPriceBps: number;
   /** Seed liquidity, raw. */
   liquidityRaw: number;
+  /**
+   * Auto-resolve: Hunch's resolver becomes the market's on-chain authority (so it
+   * can resolve at close) and co-signs here. The creator reimburses the rent the
+   * authority pays, so the resolver isn't out of pocket.
+   */
+  resolver?: Keypair;
 }
+
+/** Rent + fees the creator sends the resolver for an auto market (measured 0.0271 SOL of rent, plus headroom for the resolve fee). */
+export const AUTO_REIMBURSE_LAMPORTS = 28_000_000;
 
 export async function buildCreateTx(
   connection: Connection,
   user: PublicKey,
   p: CreateParams,
 ): Promise<{ tx: VersionedTransaction; marketId: number; marketPda: string }> {
-  if (!Number.isFinite(p.durationSecs) || p.durationSecs < MIN_DURATION_SECS) throw new TxError("Markets must run for at least 5 minutes.");
+  if (!Number.isFinite(p.durationSecs) || p.durationSecs < MIN_DURATION_SECS) throw new TxError("Markets must run for at least 10 minutes.");
   if (p.durationSecs > 366 * 86400) throw new TxError("Markets can run for at most a year.");
   if (!(p.initialPriceBps >= 100 && p.initialPriceBps <= 9900)) throw new TxError("Starting odds must be between 1% and 99%.");
   if (!(p.liquidityRaw >= 5_000_000)) throw new TxError("Seed at least $5 of liquidity so people can trade.");
-  const [usdc] = await Promise.all([tokenBalance(connection, user, USDC_MINT), requireSol(connection, user, 60_000_000)]);
+  const [usdc] = await Promise.all([tokenBalance(connection, user, USDC_MINT), requireSol(connection, user, p.resolver ? 60_000_000 + AUTO_REIMBURSE_LAMPORTS : 60_000_000)]);
   if (usdc < p.liquidityRaw) {
     throw new TxError(`You have $${(usdc / 1e6).toFixed(2)} test USDC; seeding needs $${(p.liquidityRaw / 1e6).toFixed(2)}.`, 422);
   }
@@ -286,10 +300,12 @@ export async function buildCreateTx(
   const market = client.marketPda(marketId);
   // A little headroom so the deposit lands before end_ts even if the tx sits a while.
   const endTs = Math.floor(Date.now() / 1000) + p.durationSecs + 30;
+  const authority = p.resolver?.publicKey ?? user;
   const ixs = [
     budgetIx(CREATE_CU, REGISTRY),
+    ...(p.resolver ? [SystemProgram.transfer({ fromPubkey: user, toPubkey: authority, lamports: AUTO_REIMBURSE_LAMPORTS })] : []),
     await client.ix.initializeMarket({
-      authority: user,
+      authority,
       marketId,
       endTs,
       name: p.name,
@@ -299,7 +315,9 @@ export async function buildCreateTx(
     await client.ix.depositLiquidity({ signer: user, market, amount: p.liquidityRaw, collateralMint: USDC_MINT }),
     memoIx(user, encodeMeta(p.meta, p.name)),
   ];
-  return { tx: await compile(connection, user, ixs), marketId, marketPda: market.toBase58() };
+  const tx = await compile(connection, user, ixs);
+  if (p.resolver) tx.sign([p.resolver]);
+  return { tx, marketId, marketPda: market.toBase58() };
 }
 
 // ---------------------------------------------------------------------------

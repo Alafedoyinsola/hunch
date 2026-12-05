@@ -45,6 +45,7 @@ chart and the trade panel.
 | **Duels** | "I bet YES. Take the other side?" A challenge link opens the market with the opposite side preselected, and its X preview shows the challenge. |
 | **Opinions** | Comments on every market, each one a memo signed by its author and tagged with the side they hold ("YES holder"), with a YES/NO sentiment bar. |
 | **Profiles + usernames** (`/u/<wallet or name>`) | Rank, badges, P&L, trades, positions, markets created and opinions. Pick an `@name`: it's claimed by a memo your wallet signs, first come first served, and shows everywhere on the site. |
+| **Auto-resolving markets** | Pick *Auto-resolve on price* when creating (SOL, BTC or ETH, above or below a target). The rule is stored on-chain with the question; at close Hunch's resolver reads the 1-minute closing candle (Binance, Coinbase as backup) and resolves the market itself, writing the price it used in a memo. It runs when anyone loads markets, plus a 10-minute GitHub Action and a daily Vercel cron. |
 | **Live pulse** | Trades by anyone pop up on the market page as they land, with a price flash. |
 | **Embeds** | `/embed/m/<id>` is a live odds card for any blog or site (`?theme=light|dark`). |
 | **Search** | Press `/`. Paste a wallet to open its profile, a market link to open it; a search with no results offers to create that market. |
@@ -128,6 +129,7 @@ pnpm dev                     # http://localhost:3000
 | `NEXT_PUBLIC_SOLANA_RPC_URL` | Browser RPC for the wallet adapter. |
 | `NEXT_PUBLIC_SITE_URL` | Absolute base URL for Action links and images. Auto-detected on Vercel. |
 | `HUNCH_SPONSOR_SECRET` | Optional. JSON byte array of a devnet keypair that pays fee SOL to new and low wallets. Without it, *SOL for fees* falls back to the public devnet airdrop. Keep it out of git. |
+| `HUNCH_RESOLVER_SECRET` | Optional. JSON byte array of the keypair that owns and resolves auto markets. Falls back to `HUNCH_SPONSOR_SECRET`; without either, auto-resolve is off. |
 | `HUNCH_TEAM_WALLETS` | Optional. Comma-separated wallets to tag as *Team* on the leaderboard (added to the built-in list); they're listed but never win badges. |
 
 Checks:
@@ -165,7 +167,8 @@ provision.
 
 ## Trust model and limits
 
-- **Resolution is by the market's creator**, after trading closes, by the rules
+- **Auto markets are resolved by Hunch's resolver**, the market's on-chain authority, strictly by the price rule stored at creation; the price it used is written on-chain with the result, so anyone can check it. The creator repays the market's rent to the resolver up front, and the creator's half of the fee goes to the resolver.
+- **Other markets are resolved by their creator**, after trading closes, by the rules
   published on-chain at creation (they can't be edited after people trade). This
   is how every pm-AMM market works today. The UI says so on every market; an
   oracle or a dispute window is the natural next step.
@@ -181,7 +184,7 @@ provision.
 
 ## Roadmap
 
-- Optimistic resolution with a bond and challenge window.
+- Optimistic resolution with a bond and challenge window, and oracle-signed prices (e.g. Pyth) for auto markets.
 - LP deposits from the market page (the program supports it; the UI seeds only at create).
 - Resolution track records on creator profiles.
 - Blink unfurl registration and a mainnet deployment once pm-AMM ships there.

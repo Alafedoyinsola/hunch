@@ -9,6 +9,7 @@ import { useMarket, usePortfolio } from "@/lib/client/api";
 import { useHunchWallet } from "@/lib/client/wallet";
 import { useNow } from "@/lib/client/use-now";
 import { useToast } from "@/lib/client/toast";
+import { autoExplain } from "@/lib/auto";
 import { explorerAccount, explorerTx, siteUrl } from "@/lib/config";
 import { ago, cents, curveOf, questionOf, shares, shortAddr, usd } from "@/lib/market";
 import { accrue, costToMove, lEffective, poolValue, reservesFromPrice, type CurveState, type Side } from "@/lib/pm-math";
@@ -352,6 +353,11 @@ function Rules({ m }: { m: MarketDetail }) {
   return (
     <div className="grid gap-6 sm:grid-cols-[1fr_220px]">
       <div>
+        {m.meta?.auto ? (
+          <p className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-mark px-3 py-1 text-[12px] font-semibold text-ink">
+            <span aria-hidden>⚡</span> Resolves itself at close
+          </p>
+        ) : null}
         <p className="kicker">Resolves YES if</p>
         <p className="mt-2 font-serif text-[22px] leading-snug">{m.meta?.rules ?? "This market was created outside Hunch and carries no published rules. Its creator decides the outcome."}</p>
         {m.meta?.source ? (
@@ -363,11 +369,13 @@ function Rules({ m }: { m: MarketDetail }) {
           </p>
         ) : null}
         <p className="mt-6 rounded-xl bg-paper-2 p-4 text-[13px] leading-relaxed text-ink-2">
-          Resolution is by the market&apos;s creator after trading closes, as with every pm-AMM market today. The rules above are stored on-chain in the creation transaction, so they can&apos;t be edited after people trade.
+          {m.meta?.auto
+            ? autoExplain(m.meta.auto)
+            : "Resolution is by the market's creator after trading closes, as with every pm-AMM market today. The rules above are stored on-chain in the creation transaction, so they can't be edited after people trade."}
         </p>
       </div>
       <dl className="space-y-3 text-[13px]">
-        <Meta k="Creator" v={<Addr a={m.authority} />} />
+        <Meta k={m.meta?.auto ? "Resolver" : "Creator"} v={<Addr a={m.authority} />} />
         <Meta k="Opened" v={new Date(m.startTs * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} />
         <Meta k="Closes" v={new Date(m.endTs * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} />
         <Meta k="Market" v={<a href={explorerAccount(m.pda)} target="_blank" rel="noreferrer" className="num hover:underline">{shortAddr(m.pda)} ↗</a>} />
@@ -673,7 +681,7 @@ function Lifecycle({ m }: { m: MarketDetail }) {
     { label: "Created", done: true, when: fmt(m.startTs), sig: byKind("create")?.sig },
     { label: "First trade", done: !!trade, when: trade ? fmt(trade.ts) : "waiting", sig: trade?.sig },
     { label: closed ? "Closed" : "Closes", done: closed || m.resolved, when: fmt(m.endTs) },
-    { label: m.resolved ? `Resolved ${m.winningSide === 1 ? "YES" : "NO"}` : "Resolved", done: m.resolved, when: resolve ? fmt(resolve.ts) : m.resolved ? "done" : "by the creator", sig: resolve?.sig },
+    { label: m.resolved ? `Resolved ${m.winningSide === 1 ? "YES" : "NO"}` : "Resolved", done: m.resolved, when: resolve ? fmt(resolve.ts) : m.resolved ? "done" : m.meta?.auto ? "automatically" : "by the creator", sig: resolve?.sig },
     { label: "Paid out", done: !!claim, when: claim ? fmt(claim.ts) : "$1 per winning share", sig: claim?.sig },
   ];
   const current = steps.findIndex((st) => !st.done);

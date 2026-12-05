@@ -16,6 +16,7 @@ import { useNow } from "@/lib/client/use-now";
 import { useHunchWallet } from "@/lib/client/wallet";
 import { DURATIONS, durationSecs } from "@/lib/durations";
 import { type MarketSummary } from "@/lib/market";
+import { AUTO_ASSETS, autoExplain, autoProblem, autoQuestion, autoRules, type AutoAsset, type AutoOp, type AutoRule } from "@/lib/auto";
 import { CATEGORIES, LIMITS, bytesLeft, type Category } from "@/lib/meta";
 import { costToMove, lEffective, lZeroForDeposit, reservesFromPrice, type CurveState } from "@/lib/pm-math";
 import { BlinkPreview } from "./blink-preview";
@@ -60,10 +61,24 @@ export function CreateForm({ initialQuestion = "" }: { initialQuestion?: string 
   const [customLiq, setCustomLiq] = useState(false);
   const [tab, setTab] = useState<"blink" | "card">("blink");
   const [touched, setTouched] = useState(false);
+  // Auto-resolve: a price rule Hunch's resolver settles at close.
+  const [mode, setMode] = useState<"rules" | "auto">("rules");
+  const [asset, setAsset] = useState<AutoAsset>("SOL");
+  const [op, setOp] = useState<AutoOp>(">=");
+  const [target, setTarget] = useState("");
+  const spot = useSpot(mode === "auto" ? asset : null);
 
-  const secs = custom && closeAt && now ? Math.max(300, Math.floor(closeAt - now)) : (durationSecs(duration) ?? 7 * 86400);
+  const secs = custom && closeAt && now ? Math.max(600, Math.floor(closeAt - now)) : (durationSecs(duration) ?? 7 * 86400);
   const p = odds / 100;
-  const q = question.trim().replace(/\s+/g, " ");
+  const isAuto = mode === "auto";
+  const rule: AutoRule = useMemo(() => ({ asset, op, target: Number(target) }), [asset, op, target]);
+  const ruleProblem = isAuto ? autoProblem(rule) : null;
+  const closeTs = now ? (custom && closeAt ? closeAt : now + secs) : 0;
+  const closeLabel = closeTs ? new Date(closeTs * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }) + " UTC" : "";
+  const q = isAuto ? (ruleProblem ? "" : autoQuestion(rule, closeLabel)) : question.trim().replace(/\s+/g, " ");
+  const rulesText = isAuto ? (ruleProblem ? "" : autoRules(rule)) : rules.trim();
+  const sourceText = isAuto ? "" : source.trim();
+  const cat: Category = isAuto ? "Crypto" : category;
 
   // The pool your deposit will create, exactly as the program seeds it.
   const state: CurveState | null = useMemo(() => {
@@ -75,18 +90,19 @@ export function CreateForm({ initialQuestion = "" }: { initialQuestion?: string 
   }, [now, liquidity, p, secs]);
   const swing = state ? costToMove(state, Math.min(0.99, p + 0.1), state.lastAccrualTs) / 1e6 : 0;
 
-  const left = bytesLeft({ question: q, rules, source, category });
+  const left = bytesLeft({ question: q, rules: rulesText, source: sourceText, category: cat });
   const errors = {
-    question: q.length < 8 ? "Ask a question of at least 8 characters." : q.length > LIMITS.question ? `Keep it under ${LIMITS.question} characters.` : null,
-    source: source && !/^https?:\/\/\S+\.\S+/.test(source.trim()) ? "Use a full http(s) link." : null,
+    question: isAuto ? null : q.length < 8 ? "Ask a question of at least 8 characters." : q.length > LIMITS.question ? `Keep it under ${LIMITS.question} characters.` : null,
+    auto: ruleProblem,
+    source: !isAuto && source && !/^https?:\/\/\S+\.\S+/.test(source.trim()) ? "Use a full http(s) link." : null,
     bytes: left < 0 ? `${-left} bytes over the on-chain budget. Trim the rules or the link.` : null,
     liquidity: !(liquidity >= 5) ? "Seed at least $5." : liquidity > 10_000 ? "Max $10,000 on devnet." : null,
     close: !custom
       ? null
       : !closeAt
         ? "Pick a date and time."
-        : now && closeAt - now < 300
-          ? "Pick a time at least 5 minutes from now."
+        : now && closeAt - now < 600
+          ? "Pick a time at least 10 minutes from now."
           : now && closeAt - now > 365 * 86400
             ? "Pick a time within a year."
             : null,
@@ -103,7 +119,7 @@ export function CreateForm({ initialQuestion = "" }: { initialQuestion?: string 
       yesMint: "",
       noMint: "",
       name: q || "Your question goes here?",
-      meta: { question: q || "Your question goes here?", rules: rules.trim(), source: source.trim() || undefined, category },
+      meta: { question: q || "Your question goes here?", rules: rulesText, source: sourceText || undefined, category: cat, auto: isAuto && !ruleProblem ? rule : undefined },
       startTs: t0,
       endTs: t0 + secs,
       lastAccrualTs: t0,
@@ -123,9 +139,9 @@ export function CreateForm({ initialQuestion = "" }: { initialQuestion?: string 
       price24h: p,
       spark: [p, p],
     };
-  }, [now, wallet.publicKey, q, rules, source, category, secs, state, odds, liquidity, p]);
+  }, [now, wallet.publicKey, q, rulesText, sourceText, cat, isAuto, ruleProblem, rule, secs, state, odds, liquidity, p]);
 
-  const img = useDebounced(`/api/img/preview?${new URLSearchParams({ q: draft.meta!.question, c: category, p: String(odds), d: String(secs) })}`, 450);
+  const img = useDebounced(`/api/img/preview?${new URLSearchParams({ q: draft.meta!.question, c: cat, p: String(odds), d: String(secs) })}`, 450);
   // Built after mount: the Blink copy reads the clock (time left).
   const blink = useMemo(() => (now ? { ...marketBlink(draft), icon: img } : undefined), [now, draft, img]);
 
@@ -140,7 +156,9 @@ export function CreateForm({ initialQuestion = "" }: { initialQuestion?: string 
     if (short) return fund();
     const res = await run({
       url: "/api/actions/create",
-      body: { question: q, rules, source, category, duration: custom ? String(secs) : duration, closeAt: custom ? closeAt : undefined, odds, liquidity },
+      body: isAuto
+        ? { auto: rule, duration: custom ? String(secs) : duration, closeAt: custom ? closeAt : undefined, odds, liquidity }
+        : { question: q, rules, source, category, duration: custom ? String(secs) : duration, closeAt: custom ? closeAt : undefined, odds, liquidity },
       pending: "Publishing your market",
       success: "Hot off the press.",
     });
@@ -169,6 +187,11 @@ export function CreateForm({ initialQuestion = "" }: { initialQuestion?: string 
           }}
         >
           <Section n="01" title="The question" hint="Yes or no, with a clear deadline. This is the headline.">
+            {isAuto ? (
+              <p className="border-b-2 border-ink pb-3 font-serif text-[32px] leading-[1.1] tracking-[-0.01em] sm:text-[38px]">
+                {q || <span className="text-ink-3/45">Set a price rule below and the question writes itself.</span>}
+              </p>
+            ) : (
             <div className="relative">
               <textarea
                 value={question}
@@ -184,8 +207,9 @@ export function CreateForm({ initialQuestion = "" }: { initialQuestion?: string 
                 {q.length}/{LIMITS.question}
               </span>
             </div>
+            )}
             <Err show={touched} msg={errors.question} />
-            {!question ? (
+            {!question && !isAuto ? (
               <div className="mt-3 flex flex-wrap gap-2">
                 <span className="text-[12px] text-ink-3">Try:</span>
                 {EXAMPLES.map((ex) => (
@@ -210,9 +234,10 @@ export function CreateForm({ initialQuestion = "" }: { initialQuestion?: string 
                   key={c}
                   type="button"
                   role="radio"
-                  aria-checked={category === c}
+                  aria-checked={cat === c}
+                  disabled={isAuto}
                   onClick={() => setCategory(c)}
-                  className={cx("rounded-full border px-3 py-1 text-[13px] transition-colors", category === c ? "border-ink bg-ink text-paper" : "border-ink/20 text-ink-2 hover:border-ink")}
+                  className={cx("rounded-full border px-3 py-1 text-[13px] transition-colors disabled:opacity-40", cat === c ? "border-ink bg-ink text-paper" : "border-ink/20 text-ink-2 hover:border-ink")}
                 >
                   {c}
                 </button>
@@ -221,6 +246,29 @@ export function CreateForm({ initialQuestion = "" }: { initialQuestion?: string 
           </Section>
 
           <Section n="02" title="How it resolves" hint="Traders price your rules, not your intentions. Be specific.">
+            <div className="mb-3 grid grid-cols-2 gap-1 rounded-full border border-ink/15 bg-card p-1" role="radiogroup" aria-label="Resolution">
+              {(
+                [
+                  ["rules", "Write the rules"],
+                  ["auto", "Auto-resolve on price"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === k}
+                  onClick={() => setMode(k)}
+                  className={cx("h-9 rounded-full text-[13px] font-semibold transition-colors", mode === k ? "bg-ink text-paper" : "text-ink-2 hover:text-ink")}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {isAuto ? (
+              <AutoRuleFields asset={asset} setAsset={setAsset} op={op} setOp={setOp} target={target} setTarget={setTarget} spot={spot} rule={ruleProblem ? null : rule} />
+            ) : (
+            <>
             <textarea
               value={rules}
               onChange={(e) => setRules(e.target.value)}
@@ -239,6 +287,9 @@ export function CreateForm({ initialQuestion = "" }: { initialQuestion?: string 
             />
             <Err show={touched || !!source} msg={errors.source} />
             <ByteMeter left={left} />
+            </>
+            )}
+            <Err show={touched} msg={errors.auto} />
             <Err show msg={errors.bytes} />
           </Section>
 
@@ -330,7 +381,7 @@ export function CreateForm({ initialQuestion = "" }: { initialQuestion?: string 
                 <input
                   type="datetime-local"
                   value={closeAt ? toLocalInput(closeAt) : ""}
-                  min={now ? toLocalInput(now + 360) : undefined}
+                  min={now ? toLocalInput(now + 660) : undefined}
                   max={now ? toLocalInput(now + 365 * 86400) : undefined}
                   onChange={(e) => setCloseAt(fromLocalInput(e.target.value))}
                   aria-label="Close date and time"
@@ -346,7 +397,7 @@ export function CreateForm({ initialQuestion = "" }: { initialQuestion?: string 
               {state ? <PhiCurve state={state} startTs={state.lastAccrualTs} /> : <div className="skeleton aspect-[600/260] w-full" />}
               <div className="grid grid-cols-3 border-t border-rule text-center">
                 <Fact k="Move odds 10 pts" v={swing ? `≈ $${swing < 10 ? swing.toFixed(2) : Math.round(swing)}` : "—"} />
-                <Fact k="Your fee share" v="1% of volume" />
+                <Fact k="Your fee share" v={isAuto ? "To the resolver" : "1% of volume"} />
                 <Fact k="Worst-case loss" v={`$${liquidity || 0}`} />
               </div>
             </div>
@@ -482,4 +533,91 @@ function fromLocalInput(v: string): number | null {
   if (!v) return null;
   const t = new Date(v).getTime();
   return Number.isFinite(t) ? Math.floor(t / 1000) : null;
+}
+
+/** Live price for the auto-resolve target hint. */
+function useSpot(asset: AutoAsset | null): number | null {
+  const [spot, setSpot] = useState<{ asset: AutoAsset; price: number } | null>(null);
+  useEffect(() => {
+    if (!asset) return;
+    let alive = true;
+    const load = () =>
+      fetch(`/api/price?asset=${asset}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((b: { price?: number } | null) => {
+          if (alive && b?.price) setSpot({ asset, price: b.price });
+        })
+        .catch(() => {});
+    void load();
+    const t = setInterval(load, 15_000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [asset]);
+  return spot && spot.asset === asset ? spot.price : null;
+}
+
+function AutoRuleFields(props: {
+  asset: AutoAsset;
+  setAsset: (a: AutoAsset) => void;
+  op: AutoOp;
+  setOp: (o: AutoOp) => void;
+  target: string;
+  setTarget: (t: string) => void;
+  spot: number | null;
+  rule: AutoRule | null;
+}) {
+  const { asset, setAsset, op, setOp, target, setTarget, spot, rule } = props;
+  const pill = (on: boolean) => cx("h-10 rounded-full border px-4 text-[14px] font-semibold transition-colors", on ? "border-ink bg-ink text-paper" : "border-ink/20 hover:border-ink");
+  return (
+    <div className="rounded-2xl border border-ink/15 bg-card p-4">
+      <p className="kicker">Asset</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {AUTO_ASSETS.map((a) => (
+          <button key={a} type="button" onClick={() => setAsset(a)} className={pill(asset === a)}>
+            {a}
+          </button>
+        ))}
+      </div>
+      <p className="kicker mt-4">YES if the price at close is</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => setOp(">=")} className={pill(op === ">=")}>
+          At or above
+        </button>
+        <button type="button" onClick={() => setOp("<")} className={pill(op === "<")}>
+          Below
+        </button>
+        <label className="flex h-10 items-center rounded-full border border-ink/20 pl-4 pr-2 text-[14px] focus-within:border-ink">
+          <span className="text-ink-3">$</span>
+          <input
+            type="number"
+            min={0}
+            step="any"
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+            placeholder={spot ? spot.toFixed(2) : "Target"}
+            aria-label="Target price in USD"
+            className="num w-28 bg-transparent px-1 font-semibold outline-none placeholder:font-normal placeholder:text-ink-3"
+          />
+        </label>
+      </div>
+      <p className="num mt-2 text-[12px] text-ink-3">
+        {spot ? (
+          <>
+            {asset} is ${spot.toLocaleString("en-US", { maximumFractionDigits: 2 })} now ·{" "}
+            <button type="button" className="underline underline-offset-2 hover:text-ink" onClick={() => setTarget(spot.toFixed(2))}>
+              use it
+            </button>
+          </>
+        ) : (
+          "Loading live price…"
+        )}
+      </p>
+      <p className="mt-4 text-[13px] leading-relaxed text-ink-2">{rule ? autoExplain(rule) : "Pick an asset, a direction and a target price."}</p>
+      <p className="mt-2 text-[12px] leading-relaxed text-ink-3">
+        Hunch&apos;s resolver becomes the market&apos;s on-chain authority so it can settle it for you. That means the creator&apos;s half of the trading fee goes to the resolver, and you pay the market&apos;s rent (about 0.028 SOL) to it up front.
+      </p>
+    </div>
+  );
 }

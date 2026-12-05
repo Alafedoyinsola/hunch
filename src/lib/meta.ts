@@ -1,3 +1,4 @@
+import { decodeAuto, encodeAuto, type AutoRule, type AutoWire } from "./auto";
 import { MEMO_PREFIX } from "./config";
 
 /**
@@ -5,7 +6,7 @@ import { MEMO_PREFIX } from "./config";
  * that creates the market. No database: anyone can rebuild a Hunch market's
  * question, rules and source from the chain alone.
  *
- *   memo = "hunch:v1:" + JSON({ q, r, s?, c })
+ *   memo = "hunch:v1:" + JSON({ q, r, s?, c, a? })   (a = auto-resolve price rule)
  */
 export const CATEGORIES = ["Crypto", "Tech", "Culture", "Sports", "Politics", "Science", "Internet", "Other"] as const;
 export type Category = (typeof CATEGORIES)[number];
@@ -18,6 +19,8 @@ export interface HunchMeta {
   /** Where the answer will come from. */
   source?: string;
   category: Category;
+  /** Price rule Hunch's resolver settles by itself at close. */
+  auto?: AutoRule;
 }
 
 export const LIMITS = {
@@ -41,12 +44,14 @@ interface Wire {
   r: string;
   s?: string;
   c: string;
+  a?: AutoWire;
 }
 
 export function encodeMeta(meta: HunchMeta, name?: string): string {
   const wire: Wire = { r: meta.rules, c: meta.category };
   if (meta.question !== name) wire.q = meta.question;
   if (meta.source) wire.s = meta.source;
+  if (meta.auto) wire.a = encodeAuto(meta.auto);
   return MEMO_PREFIX + JSON.stringify(wire);
 }
 
@@ -64,6 +69,7 @@ export function decodeMeta(memo: string, name: string): HunchMeta | null {
       rules: w.r.slice(0, LIMITS.rules),
       source: typeof w.s === "string" && isSafeUrl(w.s) ? w.s.slice(0, LIMITS.source) : undefined,
       category,
+      auto: decodeAuto(w.a),
     };
   } catch {
     return null;
@@ -103,6 +109,7 @@ export function validateCreate(input: {
   rules?: unknown;
   source?: unknown;
   category?: unknown;
+  auto?: AutoRule;
 }): ValidatedCreate {
   const question = typeof input.question === "string" ? input.question.trim().replace(/\s+/g, " ") : "";
   const rules = typeof input.rules === "string" ? input.rules.trim() : "";
@@ -118,6 +125,7 @@ export function validateCreate(input: {
     rules: rules || "Resolves YES if the question's statement is true at close, per the creator's reading of public sources.",
     source: source || undefined,
     category,
+    auto: input.auto,
   };
   const name = truncateBytes(question, LIMITS.name);
   const used = byteLength(encodeMeta(meta, name)) + byteLength(name);

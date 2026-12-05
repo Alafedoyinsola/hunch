@@ -1,0 +1,16 @@
+# Settle auto-resolving markets soon after they close, even when nobody is
+# browsing Hunch. The endpoint is public and idempotent: outcomes come from
+# each market's on-chain rule and the closing price.
+name: resolve-markets
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Resolve closed auto markets
+        run: curl -fsS --max-time 120 https://hunch-olive.vercel.app/api/cron/resolve
