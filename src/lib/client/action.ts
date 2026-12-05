@@ -58,7 +58,7 @@ export function useAction() {
         toast.update(id, { kind: "success", title: o.success, body: action.message, href: explorerTx(signature) });
         // Celebrate the very first trade from this browser.
         try {
-          if (!localStorage.getItem("hunch:first-trade")) {
+          if (/^\/api\/actions\/m\/\d+\?/.test(o.url) && !localStorage.getItem("hunch:first-trade")) {
             localStorage.setItem("hunch:first-trade", signature);
             confetti();
           }

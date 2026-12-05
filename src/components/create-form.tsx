@@ -40,7 +40,7 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-export function CreateForm() {
+export function CreateForm({ initialQuestion = "" }: { initialQuestion?: string }) {
   const router = useRouter();
   const wallet = useHunchWallet();
   const { data: portfolio } = usePortfolio(wallet.publicKey);
@@ -48,7 +48,7 @@ export function CreateForm() {
   const { run, busy } = useAction();
   const now = useNow(30_000);
 
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useState(initialQuestion);
   const [rules, setRules] = useState("");
   const [source, setSource] = useState("");
   const [category, setCategory] = useState<Category>("Crypto");

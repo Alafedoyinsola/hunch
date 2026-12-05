@@ -7,6 +7,7 @@ import { CATEGORIES } from "@/lib/meta";
 import { cents, questionOf, usd, type MarketSummary } from "@/lib/market";
 import { Phi } from "@/lib/pm-math";
 import { Delta, MarketCard } from "./market-card";
+import { MarketSearch, jumpFor, matches } from "./market-search";
 import { Countdown, OddsBar, Sparkline, StatusPill, Tween, cx } from "./ui";
 
 type Sort = "trending" | "new" | "closing" | "settled";
@@ -16,6 +17,9 @@ export function FrontPage({ initial }: { initial: MarketSummary[] }) {
   const markets = useMemo(() => data ?? [], [data]);
   const [cat, setCat] = useState<string>("All");
   const [sort, setSort] = useState<Sort>("trending");
+  const [query, setQuery] = useState("");
+  const jump = jumpFor(query, markets);
+  const searching = !!query.trim() && !jump;
 
   const open = markets.filter((m) => m.status === "open");
   const lead = [...open].sort((a, b) => b.volume - a.volume || b.trades - a.trades || b.startTs - a.startTs)[0];
@@ -25,6 +29,7 @@ export function FrontPage({ initial }: { initial: MarketSummary[] }) {
   const grid = markets
     .filter((m) => cat === "All" || m.meta?.category === cat)
     .filter((m) => (sort === "settled" ? m.status === "resolved" : true))
+    .filter((m) => !searching || matches(m, query))
     .sort((a, b) => {
       if (rank(a) !== rank(b)) return rank(a) - rank(b);
       if (sort === "new") return b.startTs - a.startTs;
@@ -61,6 +66,9 @@ export function FrontPage({ initial }: { initial: MarketSummary[] }) {
             ))}
           </div>
         </div>
+        <div className="mt-5">
+          <MarketSearch value={query} onChange={setQuery} jump={jump} count={grid.length} />
+        </div>
         {cats.length > 2 ? (
           <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
             {cats.map((c) => (
@@ -70,11 +78,29 @@ export function FrontPage({ initial }: { initial: MarketSummary[] }) {
             ))}
           </div>
         ) : null}
-        <div className="mt-6 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+        {searching && grid.length === 0 ? (
+          <div className="mt-6 rounded-2xl border border-dashed border-ink/30 px-6 py-12 text-center">
+            <p className="font-serif text-[26px] leading-tight">No market on that yet.</p>
+            <p className="mt-2 text-[14px] text-ink-2">
+              {cat !== "All" || sort === "settled" ? "Try clearing the filters, or make it yourself." : "Be the first to call it."}
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              {cat !== "All" || sort === "settled" ? (
+                <button onClick={() => { setCat("All"); setSort("trending"); }} className="inline-flex h-10 items-center rounded-full border border-ink/20 px-5 text-[14px] font-semibold hover:border-ink">
+                  Clear filters
+                </button>
+              ) : null}
+              <Link href={`/create?q=${encodeURIComponent(query.trim())}`} className="inline-flex h-10 items-center rounded-full bg-ink px-5 text-[14px] font-semibold text-paper">
+                Create &ldquo;{query.trim().length > 32 ? query.trim().slice(0, 32) + "…" : query.trim()}&rdquo; →
+              </Link>
+            </div>
+          </div>
+        ) : null}
+        <div className={cx("mt-6 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3", searching && grid.length === 0 && "hidden")}>
           {grid.map((m, i) => (
             <MarketCard key={m.id} m={m} index={i} />
           ))}
-          <Link href="/create" className="flex min-h-[260px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-ink/30 text-center transition-colors hover:border-ink hover:bg-card">
+          <Link href={searching ? `/create?q=${encodeURIComponent(query.trim())}` : "/create"} className="flex min-h-[260px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-ink/30 text-center transition-colors hover:border-ink hover:bg-card">
             <span className="font-serif text-[40px] leading-none">+</span>
             <span className="font-serif text-[24px]">Got a hunch?</span>
             <span className="text-[13px] text-ink-3">Make it a market in 30 seconds.</span>

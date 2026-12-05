@@ -4,10 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTape } from "@/lib/client/api";
 import { useNow } from "@/lib/client/use-now";
-import { ago, shortAddr, usd } from "@/lib/market";
+import { ago, usd } from "@/lib/market";
 import { WalletButton } from "./wallet";
 import { ThemeToggle } from "./theme-toggle";
 import { cx } from "./ui";
+import { TraderName } from "./trader-name";
 
 const NAV = [
   { href: "/", label: "Home" },
@@ -130,7 +131,7 @@ function Ticker() {
       </span>
       <span className="max-w-[280px] truncate font-serif text-[15px] text-ink">{t.question}</span>
       <span className="num text-ink-3">
-        {shortAddr(t.trader)} · {now ? ago(t.ts, now) : ""}
+        <TraderName addr={t.trader} link={false} /> · {now ? ago(t.ts, now) : ""}
       </span>
     </Link>
   ));

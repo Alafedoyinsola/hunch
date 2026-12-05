@@ -6,7 +6,6 @@
  * the side the author held when posting ("YES holder"), so you can see who
  * has skin in the game.
  */
-import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { useAction } from "@/lib/client/action";
@@ -14,12 +13,13 @@ import { useComments } from "@/lib/client/api";
 import { useHunchWallet } from "@/lib/client/wallet";
 import { useNow } from "@/lib/client/use-now";
 import { explorerTx } from "@/lib/config";
-import { ago, shortAddr } from "@/lib/market";
+import { ago } from "@/lib/market";
 import type { Comment } from "@/lib/server/chain";
 /** Must match COMMENT_MAX in lib/tx (kept local so the client bundle skips tx code). */
 const COMMENT_MAX = 280;
 import { Avatar } from "./wallet";
 import { Spinner, cx } from "./ui";
+import { TraderName } from "./trader-name";
 
 type Filter = "all" | "yes" | "no";
 
@@ -148,9 +148,7 @@ function CommentRow({ c, me, now }: { c: Comment; me: boolean; now: number | nul
       <Avatar seed={c.author} size={34} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
-          <Link href={`/u/${c.author}`} className="num font-semibold text-ink hover:underline">
-            {me ? "You" : shortAddr(c.author)}
-          </Link>
+          <TraderName addr={c.author} you={me} className="font-semibold text-ink" />
           {c.side ? (
             <span className={cx("rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em]", c.side === "yes" ? "bg-yes-soft text-yes-deep" : "bg-no-soft text-no-deep")}>
               {c.side} holder

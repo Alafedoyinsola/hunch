@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useLeaders } from "@/lib/client/api";
 import { useHunchWallet } from "@/lib/client/wallet";
 import { useNow } from "@/lib/client/use-now";
-import { ago, shortAddr, usd } from "@/lib/market";
+import { ago, usd } from "@/lib/market";
 import type { Leader } from "@/lib/server/chain";
 import { cx } from "./ui";
+import { TraderName } from "./trader-name";
 
 interface Badge {
   icon: string;
@@ -65,7 +66,7 @@ export function LeadersScreen() {
                 {b.name}
               </p>
               <p className="mt-0.5 text-[12px] text-ink-3">{b.hint}</p>
-              <p className={cx("num mt-3 truncate text-[15px] font-semibold", !w && "text-ink-3")}>{w ? shortAddr(w.trader) : isLoading ? "…" : "Up for grabs"}</p>
+              <p className={cx("num mt-3 truncate text-[15px] font-semibold", !w && "text-ink-3")}>{w ? <TraderName addr={w.trader} className="text-ink" /> : isLoading ? "…" : "Up for grabs"}</p>
             </div>
           );
         })}
@@ -103,9 +104,7 @@ export function LeadersScreen() {
                   <tr key={l.trader} className={cx("border-b border-rule transition-colors hover:bg-ink/[0.03]", l.trader === me && "bg-yes-soft/60")}>
                     <td className="num py-3 font-semibold text-ink-3">{i < 3 ? ["🥇", "🥈", "🥉"][i] : i + 1}</td>
                     <td className="py-3">
-                      <Link href={`/u/${l.trader}`} className="num font-semibold hover:underline">
-                        {shortAddr(l.trader)}
-                      </Link>
+                      <TraderName addr={l.trader} you={l.trader === me} className="font-semibold" />
                       {l.creator ? (
                         <span title="Created markets on Hunch; not eligible for badges" className="ml-2 rounded-full border border-rule px-2 py-0.5 text-[10px] font-semibold uppercase text-ink-3">
                           Creator

@@ -21,6 +21,7 @@ import { PriceChart } from "./price-chart";
 import { TradePanel } from "./trade-panel";
 import { Avatar } from "./wallet";
 import { Button, Countdown, OddsBar, Spinner, StatusPill, Tween, cx } from "./ui";
+import { TraderName } from "./trader-name";
 
 export function MarketScreen({ initial }: { initial: MarketDetail }) {
   const { data } = useMarket(initial.id, initial);
@@ -389,7 +390,7 @@ function Addr({ a }: { a: string }) {
   return (
     <Link href={`/u/${a}`} className="inline-flex items-center gap-1.5 hover:underline">
       <Avatar seed={a} size={16} />
-      <span className="num">{shortAddr(a)}</span>
+      <TraderName addr={a} link={false} />
     </Link>
   );
 }
@@ -404,9 +405,7 @@ function Activity({ m }: { m: MarketDetail }) {
         <li key={t.sig} className="grid grid-cols-[auto_1fr_auto] items-center gap-3 py-2.5 text-[14px]">
           <Avatar seed={t.trader} size={22} />
           <span className="min-w-0 truncate">
-            <Link href={`/u/${t.trader}`} className="num text-ink-2 hover:text-ink hover:underline">
-              {shortAddr(t.trader)}
-            </Link>{" "}
+            <TraderName addr={t.trader} className="text-ink-2 hover:text-ink" />{" "}
             {t.kind === "buy" || t.kind === "sell" ? (
               <>
                 {t.kind === "buy" ? "bought" : "sold"}{" "}
@@ -569,7 +568,7 @@ function TradeBubbles({ items }: { items: (Bubble & { me: boolean })[] }) {
             <span className="num font-semibold">
               {b.kind === "buy" ? "Bought" : "Sold"} {b.side.toUpperCase()} {usd(b.usdc)}
             </span>
-            <span className="num text-ink-3">{b.me ? "you" : shortAddr(b.trader)} · just now</span>
+            <span className="num text-ink-3">{b.me ? "you" : <TraderName addr={b.trader} link={false} />} · just now</span>
           </motion.div>
         ))}
       </AnimatePresence>

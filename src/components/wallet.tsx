@@ -4,11 +4,13 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useHunchWallet } from "@/lib/client/wallet";
 import { usePortfolio } from "@/lib/client/api";
-import { useFaucet } from "@/lib/client/faucet";
+import { useFaucet, useGas } from "@/lib/client/faucet";
 import { useToast } from "@/lib/client/toast";
 import { explorerAccount } from "@/lib/config";
-import { shortAddr, usd } from "@/lib/market";
+import { usd } from "@/lib/market";
 import { Button, Spinner, cx } from "./ui";
+import { KeyBackup } from "./key-backup";
+import { TraderName } from "./trader-name";
 
 export function WalletButton() {
   const w = useHunchWallet();
@@ -45,7 +47,7 @@ export function WalletButton() {
       >
         <Avatar seed={w.publicKey.toBase58()} />
         <span className="num">{w.funding ? "Funding…" : data ? usd(data.usdc, { decimals: 2 }) : "…"}</span>
-        <span className="hidden text-ink-3 sm:inline">{shortAddr(w.publicKey.toBase58())}</span>
+        <span className="hidden text-ink-3 sm:inline"><TraderName addr={w.publicKey.toBase58()} link={false} /></span>
       </button>
       <AnimatePresence>{open ? <AccountMenu onClose={() => setOpen(false)} /> : null}</AnimatePresence>
       <ConnectModal />
@@ -72,8 +74,9 @@ function AccountMenu({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   const { data, isLoading } = usePortfolio(w.publicKey);
   const { fund, funding } = useFaucet();
-  const [showKey, setShowKey] = useState(false);
+  const gas = useGas();
   const addr = w.publicKey!.toBase58();
+  const lowSol = !isLoading && !!data && data.sol < 5_000_000;
 
   return (
     <motion.div
@@ -81,14 +84,14 @@ function AccountMenu({ onClose }: { onClose: () => void }) {
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -6, scale: 0.98 }}
       transition={{ duration: 0.16 }}
-      className="absolute right-0 top-10 z-50 w-[300px] origin-top-right glass-pop rounded-2xl p-4"
+      className="absolute right-0 top-10 z-50 max-h-[calc(100dvh-5rem)] w-[min(300px,calc(100vw-1.5rem))] origin-top-right overflow-y-auto overscroll-contain glass-pop rounded-2xl p-4"
     >
       <div className="flex items-center gap-3">
         <Avatar seed={addr} size={36} />
         <div className="min-w-0">
           <p className="kicker">{w.kind === "burner" ? "Instant wallet · devnet" : "Connected wallet"}</p>
           <a href={explorerAccount(addr)} target="_blank" rel="noreferrer" className="num link-underline text-[13px]">
-            {shortAddr(addr)} ↗
+            <TraderName addr={addr} link={false} /> ↗
           </a>
         </div>
         <button
@@ -106,23 +109,21 @@ function AccountMenu({ onClose }: { onClose: () => void }) {
           <p className="kicker">Test USDC</p>
           <p className="num text-[18px] font-semibold">{isLoading ? "…" : usd(data?.usdc ?? 0, { decimals: 2 })}</p>
         </div>
-        <div className="rounded-xl bg-paper-2 px-3 py-2">
-          <p className="kicker">SOL (fees)</p>
+        <div className={cx("rounded-xl px-3 py-2", lowSol ? "bg-no-soft" : "bg-paper-2")}>
+          <p className="kicker">SOL (fees){lowSol ? <span className="ml-1 text-no">· low</span> : null}</p>
           <p className="num text-[18px] font-semibold">{isLoading ? "…" : ((data?.sol ?? 0) / 1e9).toFixed(3)}</p>
         </div>
       </div>
-      <Button variant="paper" size="sm" className="mt-3 w-full" onClick={fund} disabled={funding}>
-        {funding ? <Spinner /> : "＋"} Get 1,000 test USDC
-      </Button>
-      {w.kind === "burner" ? (
-        <div className="mt-3 rounded-xl border border-dashed border-ink/25 p-3 text-[12px] leading-relaxed text-ink-2">
-          This wallet lives in this browser. To keep it, import the key into Phantom.
-          <button className="ml-1 font-semibold text-ink underline underline-offset-2" onClick={() => setShowKey((s) => !s)}>
-            {showKey ? "Hide key" : "Show key"}
-          </button>
-          {showKey ? <code className="num mt-2 block break-all rounded-md bg-paper-2 p-2 text-[11px]">{w.exportBurner()}</code> : null}
-        </div>
-      ) : null}
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <Button variant="paper" size="sm" className="w-full" onClick={fund} disabled={funding}>
+          {funding ? <Spinner /> : "＋"} 1,000 USDC
+        </Button>
+        <Button variant={lowSol ? "ink" : "paper"} size="sm" className="w-full" onClick={gas.request} disabled={gas.busy} title="A little devnet SOL to pay transaction fees">
+          {gas.busy ? <Spinner /> : "⛽"} SOL for fees
+        </Button>
+      </div>
+      {lowSol ? <p className="mt-1.5 text-[11px] text-no">You need a little SOL to pay fees. Tap &ldquo;SOL for fees&rdquo;.</p> : null}
+      {w.kind === "burner" ? <KeyBackup mode={w.keyMode} /> : null}
       <div className="mt-3 flex justify-between border-t border-rule pt-3 text-[13px]">
         <span className="flex gap-4">
           <a href="/portfolio" className="font-semibold hover:underline" onClick={onClose}>
@@ -170,7 +171,7 @@ export function ConnectModal() {
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 24, opacity: 0 }}
             transition={{ type: "spring", stiffness: 380, damping: 32 }}
-            className="w-full max-w-[420px] glass-pop rounded-3xl p-6"
+            className="max-h-[calc(100dvh-2rem)] w-full max-w-[420px] overflow-y-auto overscroll-contain glass-pop rounded-3xl p-6"
             onClick={(e) => e.stopPropagation()}
           >
             <p className="kicker">Devnet · test money only</p>

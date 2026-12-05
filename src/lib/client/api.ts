@@ -58,6 +58,7 @@ export function useRefreshAfterTx() {
       qc.invalidateQueries({ queryKey: ["leaders"] }),
       qc.invalidateQueries({ queryKey: ["comments"] }),
       qc.invalidateQueries({ queryKey: ["profile"] }),
+      qc.invalidateQueries({ queryKey: ["names"] }),
       marketId ? qc.invalidateQueries({ queryKey: ["market", marketId] }) : Promise.resolve(),
     ]);
   };
@@ -84,5 +85,15 @@ export function useProfile(address: string) {
     queryKey: ["profile", address],
     queryFn: () => getJson<{ profile: Profile }>(`/api/profile/${address}`).then((r) => r.profile),
     refetchInterval: 20_000,
+  });
+}
+
+/** Every username on Hunch, address → name. */
+export function useNames() {
+  return useQuery({
+    queryKey: ["names"],
+    queryFn: () => getJson<{ names: Record<string, string> }>("/api/names").then((r) => r.names),
+    staleTime: 15_000,
+    refetchInterval: 60_000,
   });
 }

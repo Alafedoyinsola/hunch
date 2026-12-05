@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { CreateForm } from "@/components/create-form";
+import { PrefilledCreateForm } from "@/components/create-prefill";
 
 export const metadata: Metadata = {
   title: "Create a market",
@@ -7,5 +9,9 @@ export const metadata: Metadata = {
 };
 
 export default function CreatePage() {
-  return <CreateForm />;
+  return (
+    <Suspense fallback={<CreateForm />}>
+      <PrefilledCreateForm />
+    </Suspense>
+  );
 }

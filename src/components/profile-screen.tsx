@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useProfile } from "@/lib/client/api";
+import { useNames, useProfile } from "@/lib/client/api";
 import { useHunchWallet } from "@/lib/client/wallet";
 import { useNow } from "@/lib/client/use-now";
 import { useToast } from "@/lib/client/toast";
@@ -12,6 +12,7 @@ import type { BadgeName } from "@/lib/server/chain";
 import { MarketCard } from "./market-card";
 import { Avatar } from "./wallet";
 import { cx } from "./ui";
+import { UsernameEditor } from "./username-editor";
 
 const BADGE: Record<BadgeName, { icon: string; hint: string }> = {
   Sharp: { icon: "🎯", hint: "Best profit on Hunch" },
@@ -28,8 +29,11 @@ export function ProfileScreen({ address }: { address: string }) {
   const toast = useToast();
   const now = useNow(30_000);
   const [tab, setTab] = useState<Tab>("trades");
+  const [editing, setEditing] = useState(false);
+  const { data: names } = useNames();
+  const username = names?.[address] ?? null;
   const mine = wallet.publicKey?.toBase58() === address;
-  const link = `${siteUrl()}/u/${address}`;
+  const link = `${siteUrl()}/u/${username ?? address}`;
   const s = p?.stats;
   const shareText = s
     ? `My record on Hunch: ${s.trades} trades across ${s.markets} markets${p?.rank ? `, #${p.rank} on the leaderboard` : ""}. Think you can call it better? 👇`
@@ -52,7 +56,16 @@ export function ProfileScreen({ address }: { address: string }) {
           <Avatar seed={address} size={72} />
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-paper/60">{mine ? "Your profile" : "Trader"}</p>
-            <h1 className="num mt-1 truncate text-[30px] font-semibold tracking-[-0.02em] sm:text-[38px]">{shortAddr(address)}</h1>
+            <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-3">
+              <h1 className={cx("truncate text-[30px] font-semibold tracking-[-0.02em] sm:text-[38px]", !username && "num")}>{username ? `@${username}` : shortAddr(address)}</h1>
+              {username ? <span className="num text-[13px] text-paper/50">{shortAddr(address)}</span> : null}
+              {mine && !editing ? (
+                <button onClick={() => setEditing(true)} className="text-[13px] font-semibold text-paper/70 underline underline-offset-2 hover:text-paper">
+                  {username ? "Change username" : "Set a username"}
+                </button>
+              ) : null}
+            </div>
+            {mine && editing ? <UsernameEditor current={username} me={address} onDone={() => setEditing(false)} /> : null}
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {p?.rank ? <span className="rounded-full bg-paper px-2.5 py-0.5 text-[12px] font-bold text-ink">#{p.rank} of {p.ranked}</span> : null}
               {s?.creator ? <span className="rounded-full border border-paper/25 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-paper/75">Creator</span> : null}

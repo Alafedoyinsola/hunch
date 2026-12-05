@@ -15,6 +15,7 @@ import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAd
 import { PmAmmClient, PROTOCOL_DAO, randomU48 } from "@pm-amm/sdk";
 import { PROGRAM_ID, REGISTRY, TAPE, USDC_MINT } from "./config";
 import { encodeMeta, type HunchMeta } from "./meta";
+import { NAME_PREFIX, nameProblem, normalizeName } from "./names";
 import { curveOf, type MarketView } from "./market";
 import { quoteBuy, quoteSell, withSlippage, type BuyQuote, type SellQuote, type Side } from "./pm-math";
 
@@ -339,4 +340,21 @@ const COMMENT_MEMO_MAX = 760;
 
 function asciiJson(value: unknown): string {
   return JSON.stringify(value).replace(/[\u007f-￿]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+}
+
+// ---------------------------------------------------------------------------
+// Usernames
+
+/** Tag address every username claim carries, so the list rebuilds from chain. */
+export const NAMES_TAG = PublicKey.findProgramAddressSync([Buffer.from("hunch-names")], MEMO_PROGRAM_ID)[0];
+
+/** A memo signed by `user` claiming `raw` as their name ("" clears it). */
+export async function buildNameTx(connection: Connection, user: PublicKey, raw: string): Promise<VersionedTransaction> {
+  const name = normalizeName(raw);
+  if (name) {
+    const problem = nameProblem(name);
+    if (problem) throw new TxError(problem);
+  }
+  await requireSol(connection, user, 20_000);
+  return compile(connection, user, [budgetIx(100_000, NAMES_TAG), memoIx(user, NAME_PREFIX + name)]);
 }

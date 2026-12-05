@@ -2,21 +2,21 @@
 
 /**
  * One wallet API for the whole app, two kinds of wallet:
- *   • Instant wallet: a devnet burner kept in localStorage, auto-funded via
- *     the pm-AMM faucet. One tap, no extension, no popups.
+ *   • Instant wallet: a devnet burner whose private key is locked in the
+ *     browser's key store (see key-vault.ts), auto-funded via the pm-AMM
+ *     faucet. One tap, no extension, no popups.
  *   • Any Wallet Standard wallet (Phantom, Solflare, Backpack…).
  * Every transaction comes from the same Solana Actions endpoints the Blinks
  * use; this layer only signs and sends.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Keypair, VersionedTransaction, type PublicKey } from "@solana/web3.js";
+import { VersionedTransaction, type PublicKey } from "@solana/web3.js";
 import { useQueryClient } from "@tanstack/react-query";
 import { ConnectionProvider, WalletProvider, useConnection, useWallet } from "@solana/wallet-adapter-react";
 import type { WalletName } from "@solana/wallet-adapter-base";
-import bs58 from "bs58";
+import { createSigner, loadSigner, type VaultSigner } from "./key-vault";
 import { PUBLIC_RPC_URL } from "../config";
 
-const BURNER_KEY = "hunch:burner:v1";
 const KIND_KEY = "hunch:wallet-kind";
 
 export type WalletKind = "burner" | "adapter";
@@ -36,8 +36,8 @@ interface HunchWallet {
   disconnect: () => void;
   /** Sign a base64 transaction from an Action endpoint, send it, wait for confirmation. */
   signAndSend: (txBase64: string) => Promise<SendResult>;
-  /** Export the burner's secret key (base58), so it can be imported into Phantom. */
-  exportBurner: () => string | null;
+  /** How the instant wallet's key is protected (null when it isn't the active wallet). */
+  keyMode: VaultSigner["mode"] | null;
   modalOpen: boolean;
   setModalOpen: (open: boolean) => void;
   /** A brand-new instant wallet is waiting for its faucet transfer to confirm. */
@@ -50,15 +50,6 @@ export function useHunchWallet(): HunchWallet {
   const v = useContext(Ctx);
   if (!v) throw new Error("useHunchWallet outside <WalletLayer>");
   return v;
-}
-
-function loadBurner(): Keypair | null {
-  try {
-    const raw = localStorage.getItem(BURNER_KEY);
-    return raw ? Keypair.fromSecretKey(bs58.decode(raw)) : null;
-  } catch {
-    return null;
-  }
 }
 
 async function relay(tx: VersionedTransaction): Promise<SendResult> {
@@ -83,7 +74,7 @@ async function confirm(signature: string): Promise<SendResult> {
 function Inner({ children }: { children: ReactNode }) {
   const adapter = useWallet();
   const { connection } = useConnection();
-  const [burner, setBurner] = useState<Keypair | null>(null);
+  const [burner, setBurner] = useState<VaultSigner | null>(null);
   const [kind, setKind] = useState<WalletKind | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -96,11 +87,12 @@ function Inner({ children }: { children: ReactNode }) {
     /* eslint-disable react-hooks/set-state-in-effect */
     const k = localStorage.getItem(KIND_KEY) as WalletKind | null;
     if (k === "burner") {
-      const b = loadBurner();
-      if (b) {
-        setBurner(b);
-        setKind("burner");
-      }
+      void loadSigner().then((b) => {
+        if (b) {
+          setBurner(b);
+          setKind("burner");
+        }
+      });
     } else if (k === "adapter") {
       setKind("adapter");
     }
@@ -110,12 +102,9 @@ function Inner({ children }: { children: ReactNode }) {
   const connectBurner = useCallback(async () => {
     setConnecting(true);
     try {
-      let b = loadBurner();
+      let b = await loadSigner();
       const fresh = !b;
-      if (!b) {
-        b = Keypair.generate();
-        localStorage.setItem(BURNER_KEY, bs58.encode(b.secretKey));
-      }
+      if (!b) b = await createSigner();
       if (adapter.connected) await adapter.disconnect().catch(() => {});
       setBurner(b);
       setKind("burner");
@@ -183,7 +172,7 @@ function Inner({ children }: { children: ReactNode }) {
     async (txBase64: string): Promise<SendResult> => {
       const tx = VersionedTransaction.deserialize(Buffer.from(txBase64, "base64"));
       if (kind === "burner" && burner) {
-        tx.sign([burner]);
+        await burner.signTx(tx);
         return relay(tx);
       }
       if (kind === "adapter" && adapter.publicKey) {
@@ -199,7 +188,7 @@ function Inner({ children }: { children: ReactNode }) {
     [kind, burner, adapter, connection],
   );
 
-  const exportBurner = useCallback(() => (burner ? bs58.encode(burner.secretKey) : null), [burner]);
+  const keyMode = kind === "burner" ? (burner?.mode ?? null) : null;
 
   const available = useMemo(
     () =>
@@ -218,7 +207,7 @@ function Inner({ children }: { children: ReactNode }) {
     connectAdapter,
     disconnect,
     signAndSend,
-    exportBurner,
+    keyMode,
     modalOpen,
     setModalOpen,
     funding,

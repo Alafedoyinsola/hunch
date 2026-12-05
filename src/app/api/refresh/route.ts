@@ -5,6 +5,7 @@ import { marketPdaFromId, touch, touchRegistry } from "@/lib/server/chain";
 export async function POST(req: Request) {
   const id = new URL(req.url).searchParams.get("id");
   if (id === "registry") touchRegistry();
+  else if (id === "names") invalidate("names");
   else if (id) {
     const pda = marketPdaFromId(id);
     if (pda) touch(pda.toBase58());

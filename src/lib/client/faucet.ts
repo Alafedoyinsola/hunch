@@ -43,3 +43,34 @@ export function useFaucet() {
 
   return { fund, funding };
 }
+
+/** "Get SOL for fees": a little devnet SOL when the wallet runs low. */
+export function useGas() {
+  const w = useHunchWallet();
+  const toast = useToast();
+  const refresh = useRefreshAfterTx();
+  const [busy, setBusy] = useState(false);
+
+  const request = useCallback(async () => {
+    if (!w.publicKey) return w.setModalOpen(true);
+    setBusy(true);
+    try {
+      const r = await fetch("/api/gas", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet: w.publicKey.toBase58() }) });
+      const body = (await r.json().catch(() => ({}))) as { ok?: boolean; sol?: number; reason?: string; message?: string; error?: string };
+      if (body.ok) {
+        toast.push({ kind: "success", title: `+${body.sol} devnet SOL`, body: "Fees covered. You're good to trade." });
+        await refresh();
+      } else if (body.reason === "enough") {
+        toast.push({ kind: "info", title: "You're covered", body: body.message });
+      } else {
+        toast.push({ kind: "error", title: "No SOL this time", body: body.message ?? body.error ?? "Try again shortly." });
+      }
+    } catch {
+      toast.push({ kind: "error", title: "No SOL this time", body: "Couldn't reach the server. Try again." });
+    } finally {
+      setBusy(false);
+    }
+  }, [w, toast, refresh]);
+
+  return { request, busy };
+}

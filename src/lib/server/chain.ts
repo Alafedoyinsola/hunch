@@ -23,7 +23,8 @@ import { MEMO_PREFIX, PROGRAM_ID, REGISTRY, TAPE, USDC_MINT, serverRpcUrl } from
 import { decodeMeta, type HunchMeta } from "../meta";
 import { priceOf, statusOf, type MarketSummary, type MarketView } from "../market";
 import { priceAt, replayPrices, resample, type PricePoint, type Trade, type TradeKind } from "../history";
-import { COMMENT_MAX, COMMENT_PREFIX, cleanComment, commentTag, readClient } from "../tx";
+import { COMMENT_MAX, COMMENT_PREFIX, NAMES_TAG, cleanComment, commentTag, readClient } from "../tx";
+import { NAME_PREFIX, replayClaims, type NameMap } from "../names";
 import { cached, invalidate, mapLimit } from "./cache";
 
 const g = globalThis as unknown as {
@@ -583,6 +584,29 @@ export async function heldSide(m: MarketView, owner: PublicKey): Promise<"yes" |
   const [y, n] = await Promise.all([bal(m.yesMint), bal(m.noMint)]);
   if (y <= 0 && n <= 0) return null;
   return y >= n ? "yes" : "no";
+}
+
+// ---------------------------------------------------------------------------
+// Usernames
+// ---------------------------------------------------------------------------
+
+/**
+ * Every wallet's current name, replayed from the claims on chain, oldest first:
+ * a name held by someone else can't be taken; a new claim frees your old name.
+ */
+export async function nameBook(): Promise<{ byAddr: NameMap; byName: NameMap }> {
+  return cached("names", 15_000, async () => {
+    const sigs = await signatures(NAMES_TAG, 1000);
+    const txs = await parsedTxs(sigs.map((s) => s.signature), 8_000);
+    const claims: { who: string; name: string }[] = [];
+    for (let i = txs.length - 1; i >= 0; i--) {
+      const tx = txs[i];
+      if (!tx) continue;
+      const memo = memoTexts(tx).find((t) => t.includes(NAME_PREFIX));
+      if (memo !== undefined) claims.push({ who: signerOf(tx), name: memo.slice(memo.indexOf(NAME_PREFIX) + NAME_PREFIX.length) });
+    }
+    return replayClaims(claims);
+  });
 }
 
 // ---------------------------------------------------------------------------
