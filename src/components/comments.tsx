@@ -6,6 +6,7 @@
  * the side the author held when posting ("YES holder"), so you can see who
  * has skin in the game.
  */
+import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { useAction } from "@/lib/client/action";
@@ -147,7 +148,9 @@ function CommentRow({ c, me, now }: { c: Comment; me: boolean; now: number | nul
       <Avatar seed={c.author} size={34} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
-          <span className="num font-semibold text-ink">{me ? "You" : shortAddr(c.author)}</span>
+          <Link href={`/u/${c.author}`} className="num font-semibold text-ink hover:underline">
+            {me ? "You" : shortAddr(c.author)}
+          </Link>
           {c.side ? (
             <span className={cx("rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em]", c.side === "yes" ? "bg-yes-soft text-yes-deep" : "bg-no-soft text-no-deep")}>
               {c.side} holder

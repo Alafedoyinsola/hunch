@@ -387,10 +387,10 @@ function Meta({ k, v }: { k: string; v: React.ReactNode }) {
 
 function Addr({ a }: { a: string }) {
   return (
-    <a href={explorerAccount(a)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:underline">
+    <Link href={`/u/${a}`} className="inline-flex items-center gap-1.5 hover:underline">
       <Avatar seed={a} size={16} />
       <span className="num">{shortAddr(a)}</span>
-    </a>
+    </Link>
   );
 }
 
@@ -404,7 +404,9 @@ function Activity({ m }: { m: MarketDetail }) {
         <li key={t.sig} className="grid grid-cols-[auto_1fr_auto] items-center gap-3 py-2.5 text-[14px]">
           <Avatar seed={t.trader} size={22} />
           <span className="min-w-0 truncate">
-            <span className="num text-ink-2">{shortAddr(t.trader)}</span>{" "}
+            <Link href={`/u/${t.trader}`} className="num text-ink-2 hover:text-ink hover:underline">
+              {shortAddr(t.trader)}
+            </Link>{" "}
             {t.kind === "buy" || t.kind === "sell" ? (
               <>
                 {t.kind === "buy" ? "bought" : "sold"}{" "}

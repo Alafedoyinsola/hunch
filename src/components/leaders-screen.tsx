@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useLeaders } from "@/lib/client/api";
 import { useHunchWallet } from "@/lib/client/wallet";
 import { useNow } from "@/lib/client/use-now";
-import { explorerAccount } from "@/lib/config";
 import { ago, shortAddr, usd } from "@/lib/market";
 import type { Leader } from "@/lib/server/chain";
 import { cx } from "./ui";
@@ -104,9 +103,9 @@ export function LeadersScreen() {
                   <tr key={l.trader} className={cx("border-b border-rule transition-colors hover:bg-ink/[0.03]", l.trader === me && "bg-yes-soft/60")}>
                     <td className="num py-3 font-semibold text-ink-3">{i < 3 ? ["🥇", "🥈", "🥉"][i] : i + 1}</td>
                     <td className="py-3">
-                      <a href={explorerAccount(l.trader)} target="_blank" rel="noopener noreferrer" className="num font-semibold hover:underline">
+                      <Link href={`/u/${l.trader}`} className="num font-semibold hover:underline">
                         {shortAddr(l.trader)}
-                      </a>
+                      </Link>
                       {l.creator ? (
                         <span title="Created markets on Hunch; not eligible for badges" className="ml-2 rounded-full border border-rule px-2 py-0.5 text-[10px] font-semibold uppercase text-ink-3">
                           Creator

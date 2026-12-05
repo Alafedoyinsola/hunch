@@ -584,3 +584,64 @@ export async function heldSide(m: MarketView, owner: PublicKey): Promise<"yes" |
   if (y <= 0 && n <= 0) return null;
   return y >= n ? "yes" : "no";
 }
+
+// ---------------------------------------------------------------------------
+// Profiles
+// ---------------------------------------------------------------------------
+
+export type BadgeName = "Sharp" | "Degen" | "Whale" | "Contrarian";
+
+export interface Profile {
+  address: string;
+  rank: number | null;
+  ranked: number;
+  stats: Leader | null;
+  badges: BadgeName[];
+  created: MarketSummary[];
+  trades: (Trade & { marketId: string; question: string })[];
+  comments: (Comment & { marketId: string; question: string })[];
+  positions: Position[];
+}
+
+/** Badge winners among traders (creators excluded), same rules as /leaders. */
+export function badgeWinners(leaders: Leader[]): Record<BadgeName, string | undefined> {
+  const players = leaders.filter((l) => !l.creator);
+  const top = (xs: Leader[], by: (l: Leader) => number) => [...xs].sort((a, b) => by(b) - by(a))[0]?.trader;
+  return {
+    Sharp: players.find((l) => l.pnl > 0)?.trader,
+    Degen: top(players, (l) => l.trades),
+    Whale: top(players, (l) => l.volume),
+    Contrarian: top(players.filter((l) => l.contrarian > 0), (l) => l.contrarian),
+  };
+}
+
+/** Everything one wallet has done on Hunch, rebuilt from chain. */
+export async function getProfile(owner: PublicKey): Promise<Profile> {
+  const address = owner.toBase58();
+  return cached(`profile:${address}`, 10_000, async () => {
+    const [leaders, markets, portfolio] = await Promise.all([leaderboard(), listMarkets({ keepClosedFor: 365 * 86400 }), getPortfolio(owner).catch(() => null)]);
+    const q = (m: MarketView) => m.meta?.question ?? m.name;
+    const [acts, threads] = await Promise.all([
+      mapLimit(markets, 4, async (m) => ({ m, trades: await activity(m).catch(() => [] as Trade[]) })),
+      mapLimit(markets, 4, async (m) => ({ m, comments: await marketComments(m.id).catch(() => [] as Comment[]) })),
+    ]);
+    const idx = leaders.findIndex((l) => l.trader === address);
+    const winners = badgeWinners(leaders);
+    return {
+      address,
+      rank: idx >= 0 ? idx + 1 : null,
+      ranked: leaders.length,
+      stats: idx >= 0 ? leaders[idx] : null,
+      badges: (Object.keys(winners) as BadgeName[]).filter((b) => winners[b] === address),
+      created: markets.filter((m) => m.authority === address).sort((a, b) => b.startTs - a.startTs),
+      trades: acts
+        .flatMap(({ m, trades }) => trades.filter((t) => t.trader === address && t.kind !== "create").map((t) => ({ ...t, marketId: m.id, question: q(m) })))
+        .sort((a, b) => b.ts - a.ts)
+        .slice(0, 50),
+      comments: threads
+        .flatMap(({ m, comments }) => comments.filter((c) => c.author === address).map((c) => ({ ...c, marketId: m.id, question: q(m) })))
+        .sort((a, b) => b.ts - a.ts),
+      positions: portfolio?.positions ?? [],
+    };
+  });
+}

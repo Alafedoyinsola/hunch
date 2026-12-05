@@ -124,9 +124,16 @@ function AccountMenu({ onClose }: { onClose: () => void }) {
         </div>
       ) : null}
       <div className="mt-3 flex justify-between border-t border-rule pt-3 text-[13px]">
-        <a href="/portfolio" className="font-semibold hover:underline" onClick={onClose}>
-          Portfolio →
-        </a>
+        <span className="flex gap-4">
+          <a href="/portfolio" className="font-semibold hover:underline" onClick={onClose}>
+            Portfolio →
+          </a>
+          {w.publicKey ? (
+            <a href={`/u/${w.publicKey.toBase58()}`} className="font-semibold hover:underline" onClick={onClose}>
+              Profile →
+            </a>
+          ) : null}
+        </span>
         <button
           className="text-ink-3 hover:text-no"
           onClick={() => {
