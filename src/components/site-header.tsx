@@ -20,7 +20,9 @@ const NAV = [
 ];
 
 export function SiteHeader() {
-  return <HeaderFrame path={usePathname()} />;
+  const path = usePathname();
+  if (path.startsWith("/embed")) return null; // iframes get the bare card
+  return <HeaderFrame path={path} />;
 }
 
 /** Rendered while the route's pathname streams in (no active nav state). */

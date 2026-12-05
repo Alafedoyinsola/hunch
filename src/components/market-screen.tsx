@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAction } from "@/lib/client/action";
 import { useMarket, usePortfolio } from "@/lib/client/api";
 import { useHunchWallet } from "@/lib/client/wallet";
@@ -26,6 +26,9 @@ export function MarketScreen({ initial }: { initial: MarketDetail }) {
   const m = data ?? initial;
   const params = useSearchParams();
   const sideParam = params.get("side");
+  const duelParam = params.get("duel");
+  const duel = duelParam === "yes" || duelParam === "no" ? { side: duelParam as Side, by: params.get("by") } : null;
+  const pulse = useTradePulse(m);
   const [preview, setPreview] = useState<{ p: number | null; side: Side }>({ p: null, side: "yes" });
   const onPreview = useCallback((p: number | null, side: Side) => setPreview((cur) => (cur.p === p && cur.side === side ? cur : { p, side })), []);
   const q = questionOf(m);
@@ -34,6 +37,8 @@ export function MarketScreen({ initial }: { initial: MarketDetail }) {
   return (
     <div className="pt-6">
       {params.get("fresh") ? <FreshBanner m={m} /> : null}
+      {duel && m.status === "open" ? <DuelBanner m={m} side={duel.side} by={duel.by} /> : null}
+      <TradeBubbles items={pulse.bubbles} />
       <nav className="kicker flex items-center gap-2">
         <Link href="/" className="hover:text-ink">
           Front page
@@ -56,7 +61,20 @@ export function MarketScreen({ initial }: { initial: MarketDetail }) {
           <h1 className="mt-3 text-balance font-serif text-[40px] leading-[1.02] tracking-[-0.02em] sm:text-[58px]">{q}</h1>
 
           <div className="mt-6 flex flex-wrap items-end justify-between gap-6 border-t border-ink pt-5">
-            <div>
+            <div className="relative">
+              <AnimatePresence>
+                {pulse.flash ? (
+                  <motion.span
+                    key={pulse.flash.key}
+                    aria-hidden
+                    initial={{ opacity: 0.55, scale: 0.9 }}
+                    animate={{ opacity: 0, scale: 1.25 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 1.1, ease: [0.22, 1, 0.36, 1] }}
+                    className={cx("pointer-events-none absolute -inset-x-6 -inset-y-4 -z-10 rounded-[32px] blur-2xl", pulse.flash.side === "yes" ? "bg-yes" : "bg-no")}
+                  />
+                ) : null}
+              </AnimatePresence>
               {m.status === "resolved" ? (
                 <p className={cx("font-serif text-[88px] leading-[0.85]", m.winningSide === 1 ? "text-yes" : "text-no")}>{m.winningSide === 1 ? "YES" : "NO"}</p>
               ) : (
@@ -106,9 +124,12 @@ export function MarketScreen({ initial }: { initial: MarketDetail }) {
         </div>
 
         <aside className="flex flex-col gap-6 lg:sticky lg:top-4 lg:self-start">
-          <ResolvedOrTrade m={m} initialSide={sideParam === "yes" || sideParam === "no" ? sideParam : undefined} onPreview={onPreview} />
+          <div id="trade" className="scroll-mt-24">
+            <ResolvedOrTrade m={m} initialSide={sideParam === "yes" || sideParam === "no" ? sideParam : duel ? (duel.side === "yes" ? "no" : "yes") : undefined} onPreview={onPreview} />
+          </div>
           <Position m={m} />
           <Creator m={m} />
+          {m.status === "open" ? <Challenge m={m} /> : null}
           <Share m={m} />
         </aside>
       </div>
@@ -299,6 +320,16 @@ function Share({ m }: { m: MarketDetail }) {
           Post on X
         </a>
       </div>
+      <button
+        onClick={() => {
+          const snippet = `<iframe src="${siteUrl()}/embed/m/${m.id}" width="100%" height="290" style="border:0;max-width:480px;border-radius:18px" loading="lazy" title="${questionOf(m).replace(/"/g, "&quot;")}"></iframe>`;
+          void navigator.clipboard.writeText(snippet);
+          toast.push({ kind: "info", title: "Embed code copied", body: "Paste it into any site or blog: the card stays live." });
+        }}
+        className="mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-full border border-dashed border-rule text-[13px] font-semibold text-ink-2 transition-colors hover:border-ink/40 hover:text-ink"
+      >
+        {"</>"} Embed on any site
+      </button>
       <div className="mt-3 flex justify-between text-[12px] text-ink-3">
         <a href="/actions.json" target="_blank" rel="noreferrer" className="hover:text-ink">
           actions.json ↗
@@ -460,4 +491,162 @@ function sameOddsLater(s: CurveState, price: number, now: number, dt: number): C
   const lZero = s.lZero * Math.sqrt((rem - dt) / rem);
   const { x, y } = reservesFromPrice(price, lEffective(lZero, rem));
   return { ...s, lZero, reserveYes: x, reserveNo: y, lastAccrualTs: now };
+}
+
+// ---------------------------------------------------------------------------
+// Live pulse: trades that land while you watch pop up and flash the odds.
+// ---------------------------------------------------------------------------
+
+interface Bubble {
+  sig: string;
+  side: Side;
+  kind: "buy" | "sell";
+  usdc: number;
+  trader: string;
+}
+
+function useTradePulse(m: MarketDetail) {
+  const wallet = useHunchWallet();
+  const top = m.tape.find((t) => t.kind === "buy" || t.kind === "sell");
+  const [seen, setSeen] = useState<string | null>(top?.sig ?? null);
+  const [bubbles, setBubbles] = useState<Bubble[]>([]);
+  const [flash, setFlash] = useState<{ side: Side; key: string } | null>(null);
+
+  // New trades since the last refetch (render-time state sync, no effect needed).
+  if (top && top.sig !== seen) {
+    const fresh: Bubble[] = [];
+    for (const t of m.tape) {
+      if (t.sig === seen) break;
+      if ((t.kind === "buy" || t.kind === "sell") && t.side) fresh.push({ sig: t.sig, side: t.side, kind: t.kind, usdc: t.usdc, trader: t.trader });
+    }
+    setSeen(top.sig);
+    if (seen && fresh.length) {
+      setBubbles((b) => [...fresh.slice(0, 4).reverse(), ...b].slice(0, 5));
+      const moved = fresh[0];
+      const upYes = (moved.side === "yes") === (moved.kind === "buy");
+      setFlash({ side: upYes ? "yes" : "no", key: moved.sig });
+    }
+  }
+
+  useEffect(() => {
+    if (!bubbles.length) return;
+    const id = window.setTimeout(() => setBubbles((b) => b.slice(0, -1)), 5000);
+    return () => window.clearTimeout(id);
+  }, [bubbles]);
+
+  useEffect(() => {
+    if (!flash) return;
+    const id = window.setTimeout(() => setFlash(null), 1200);
+    return () => window.clearTimeout(id);
+  }, [flash]);
+
+  const me = wallet.publicKey?.toBase58();
+  return { bubbles: bubbles.map((b) => ({ ...b, me: b.trader === me })), flash };
+}
+
+function TradeBubbles({ items }: { items: (Bubble & { me: boolean })[] }) {
+  return (
+    <div className="pointer-events-none fixed bottom-5 left-5 z-50 flex flex-col-reverse gap-2" aria-live="polite">
+      <AnimatePresence initial={false}>
+        {items.map((b) => (
+          <motion.div
+            key={b.sig}
+            layout
+            initial={{ opacity: 0, y: 24, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, x: -30 }}
+            transition={{ type: "spring", stiffness: 420, damping: 30 }}
+            className="glass-pop flex items-center gap-2.5 rounded-full border border-rule bg-card py-2 pl-2 pr-4 text-[13px]"
+          >
+            <span className={cx("grid size-7 place-items-center rounded-full text-[12px] font-bold text-on-solid", b.side === "yes" ? "bg-yes" : "bg-no")}>{b.kind === "buy" ? "▲" : "▼"}</span>
+            <span className="num font-semibold">
+              {b.kind === "buy" ? "Bought" : "Sold"} {b.side.toUpperCase()} {usd(b.usdc)}
+            </span>
+            <span className="num text-ink-3">{b.me ? "you" : shortAddr(b.trader)} · just now</span>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Duels: someone picked a side and dared you to take the other.
+// ---------------------------------------------------------------------------
+
+function DuelBanner({ m, side, by }: { m: MarketDetail; side: Side; by: string | null }) {
+  const opp: Side = side === "yes" ? "no" : "yes";
+  const who = by && /^[1-9A-HJ-NP-Za-km-z]{2,8}…[1-9A-HJ-NP-Za-km-z]{2,8}$/.test(by) ? by : "A friend";
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -10, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ type: "spring", stiffness: 300, damping: 26 }}
+      className="ink-panel relative mb-6 overflow-hidden rounded-2xl bg-ink px-5 py-4 text-paper"
+    >
+      <div className={cx("pointer-events-none absolute -right-10 -top-16 size-48 rounded-full opacity-40 blur-3xl", opp === "yes" ? "bg-yes" : "bg-no")} aria-hidden />
+      <div className="relative flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <span className="text-[28px]" aria-hidden>
+            ⚔️
+          </span>
+          <div>
+            <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-paper/60">You&apos;ve been challenged</p>
+            <p className="mt-0.5 font-serif text-[22px] leading-tight">
+              <span className="num font-sans text-[18px] font-semibold">{who}</span> bet <b className={side === "yes" ? "text-yes" : "text-no"}>{side.toUpperCase()}</b>. Think they&apos;re wrong?
+            </p>
+          </div>
+        </div>
+        <a href="#trade" className={cx("inline-flex h-11 items-center gap-2 rounded-full px-6 text-[14px] font-semibold text-on-solid", opp === "yes" ? "bg-yes" : "bg-no")}>
+          Take {opp.toUpperCase()} at {cents(opp === "yes" ? m.price : 1 - m.price)} →
+        </a>
+      </div>
+    </motion.div>
+  );
+}
+
+function Challenge({ m }: { m: MarketDetail }) {
+  const toast = useToast();
+  const wallet = useHunchWallet();
+  const [side, setSide] = useState<Side>(m.price >= 0.5 ? "yes" : "no");
+  const by = wallet.publicKey ? shortAddr(wallet.publicKey.toBase58()) : null;
+  const link = `${siteUrl()}/m/${m.id}?duel=${side}${by ? `&by=${encodeURIComponent(by)}` : ""}`;
+  const tweet = `https://x.com/intent/post?text=${encodeURIComponent(`I say ${side.toUpperCase()}: ${questionOf(m)}\n\nThink I'm wrong? Take the other side ⚔️`)}&url=${encodeURIComponent(link)}`;
+  return (
+    <div className="rounded-2xl border border-ink/15 bg-card p-5">
+      <p className="kicker">⚔️ Challenge a friend</p>
+      <p className="mt-1.5 text-[13px] leading-relaxed text-ink-2">Pick your side. Your link opens with a dare and the other side ready to trade.</p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {(["yes", "no"] as const).map((s) => (
+          <button
+            key={s}
+            onClick={() => setSide(s)}
+            aria-pressed={side === s}
+            className={cx(
+              "h-9 rounded-lg text-[13px] font-semibold transition-colors",
+              side === s ? (s === "yes" ? "bg-yes text-on-solid" : "bg-no text-on-solid") : s === "yes" ? "bg-yes-soft text-yes-deep" : "bg-no-soft text-no-deep",
+            )}
+          >
+            I say {s.toUpperCase()}
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 flex gap-2">
+        <Button
+          size="sm"
+          variant="paper"
+          className="flex-1"
+          onClick={() => {
+            void navigator.clipboard.writeText(link);
+            toast.push({ kind: "info", title: "Challenge link copied", body: "Send it to someone who disagrees." });
+          }}
+        >
+          Copy dare
+        </Button>
+        <a href={tweet} target="_blank" rel="noreferrer" className="inline-flex h-8 flex-1 items-center justify-center rounded-full bg-ink text-[13px] font-semibold text-paper">
+          Dare on X
+        </a>
+      </div>
+    </div>
+  );
 }
